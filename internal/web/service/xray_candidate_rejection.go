@@ -17,7 +17,7 @@ import (
 
 	"github.com/xtls/xray-core/common/platform"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 )
 
 var errXrayCandidateDeferred = errors.New("Xray candidate is still deferred after a failed apply")

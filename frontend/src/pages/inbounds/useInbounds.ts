@@ -74,14 +74,9 @@ const EMPTY_ONLINE: string[] = [];
 const EMPTY_ROLLUPS: Record<number, ClientRollup> = {};
 
 const TRACKED_PROTOCOLS: readonly string[] = [
-  Protocols.VMESS,
   Protocols.VLESS,
-  Protocols.TROJAN,
-  Protocols.SHADOWSOCKS,
   Protocols.HYSTERIA,
   Protocols.WIREGUARD,
-  Protocols.MTPROTO,
-  Protocols.AMNEZIAWG,
   Protocols.TUIC,
   Protocols.MASQUE,
 ];

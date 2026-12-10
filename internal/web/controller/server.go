@@ -13,17 +13,17 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/global"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/snapshotdiag"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/util/netsafe"
+	"github.com/poise52/3x-ui/v3/internal/web/entity"
+	"github.com/poise52/3x-ui/v3/internal/web/global"
+	"github.com/poise52/3x-ui/v3/internal/web/middleware"
+	"github.com/poise52/3x-ui/v3/internal/web/service"
+	"github.com/poise52/3x-ui/v3/internal/web/service/panel"
+	"github.com/poise52/3x-ui/v3/internal/web/snapshotdiag"
+	"github.com/poise52/3x-ui/v3/internal/web/websocket"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 
 	"github.com/gin-gonic/gin"
 )
@@ -88,7 +88,6 @@ func (a *ServerController) initRouter(g *gin.RouterGroup) {
 	g.POST("/updateGeofile/:fileName", a.updateGeofile)
 	g.POST("/logs/:count", a.getLogs)
 	g.POST("/xraylogs/:count", a.getXrayLogs)
-	g.POST("/amneziawglogs/:count", a.getAmneziaWGLogs)
 	g.POST("/importDB", a.importDB)
 	g.POST("/getNewEchCert", a.getNewEchCert)
 	g.POST("/getCertHash", a.getCertHash)
@@ -439,13 +438,6 @@ func (a *ServerController) getXrayLogs(c *gin.Context) {
 		freedoms,
 		blackholes,
 	)
-	jsonObj(c, logs, nil)
-}
-
-// getAmneziaWGLogs retrieves the live AmneziaWG peer activity and the panel's
-// own AmneziaWG event lines, optionally narrowed by a free-text filter.
-func (a *ServerController) getAmneziaWGLogs(c *gin.Context) {
-	logs := a.serverService.GetAmneziaWGLogs(c.Param("count"), c.PostForm("filter"))
 	jsonObj(c, logs, nil)
 }
 

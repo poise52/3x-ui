@@ -1,9 +1,8 @@
-module github.com/mhsanaei/3x-ui/v3
+module github.com/poise52/3x-ui/v3
 
 go 1.27.5
 
 require (
-	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20261116
 	github.com/apernet/quic-go v0.61.1-0.20260806010916-184d081eef3e
 	github.com/gin-contrib/gzip v1.2.10
 	github.com/gin-contrib/sessions v1.1.4
@@ -42,8 +41,6 @@ require (
 	gorm.io/driver/postgres v1.6.3
 	gorm.io/driver/sqlite v1.6.0
 	gorm.io/gorm v1.31.2
-	gvisor.dev/gvisor v0.0.0-20260122175437-89a5d21be8f0
-	pgregory.net/rapid v1.3.0
 )
 
 require (
@@ -109,7 +106,6 @@ require (
 	github.com/yuin/gopher-lua v1.1.2 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	go.mongodb.org/mongo-driver/v2 v2.10.1 // indirect
-	go.uber.org/atomic v1.12.0 // indirect
 	go4.org/netipx v0.0.0-20260823151212-3075585bcbeb // indirect
 	golang.org/x/arch v0.33.0 // indirect
 	golang.org/x/crypto/x509roots/fallback v0.0.0-20261202032733-168022f7de66 // indirect

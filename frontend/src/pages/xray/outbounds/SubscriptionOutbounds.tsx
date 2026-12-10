@@ -62,9 +62,7 @@ export default function SubscriptionOutbounds({
       </Tooltip>
       <div className="protocol-line">
         <Tag color="green">{record.protocol}</Tag>
-        {[Protocols.VMess, Protocols.VLESS, Protocols.Trojan, Protocols.Shadowsocks].includes(
-          record.protocol as never,
-        ) && (
+        {record.protocol === Protocols.VLESS && (
           <>
             <Tag>{record.streamSettings?.network}</Tag>
             {showSecurity(record.streamSettings?.security) && (

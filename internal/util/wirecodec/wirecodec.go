@@ -31,9 +31,6 @@ const (
 	EncodingZstd = "zstd"
 	// CapZstd is the capability token advertised in CapsHeader.
 	CapZstd = "zstd"
-	// CapAmneziaWGKernel marks a node that honours an AmneziaWG inbound's
-	// kernelMode; an older node drops the flag and serves it embedded.
-	CapAmneziaWGKernel = "awg-kernel"
 	// CapPreserveClientTraffic marks a node that supports inbound-only scheduled resets.
 	CapPreserveClientTraffic = "preserve-client-traffic"
 	// CapWireguardDevices marks a node that serves a WireGuard client's extra devices;
@@ -46,7 +43,7 @@ const (
 	CapBoundClientDelete   = "bound-client-delete-v1"
 	CapScopedInboundRemark = "scoped-inbound-remark-v1"
 	// NodeCaps is the full CapsHeader value this build advertises.
-	NodeCaps = CapZstd + "," + CapAmneziaWGKernel + "," + CapPreserveClientTraffic + "," + CapWireguardDevices + "," + CapTrafficSnapshot + "," + CapClientDeleteOutcome + "," + CapBoundClientDelete + "," + CapScopedInboundRemark + "," + CapDepletionCutoff
+	NodeCaps = CapZstd + "," + CapPreserveClientTraffic + "," + CapWireguardDevices + "," + CapTrafficSnapshot + "," + CapClientDeleteOutcome + "," + CapBoundClientDelete + "," + CapScopedInboundRemark + "," + CapDepletionCutoff
 
 	// MaxDeleteFenceEmails bounds a scoped reconcile proof on both peers.
 	MaxDeleteFenceEmails = 64

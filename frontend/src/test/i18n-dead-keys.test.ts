@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';

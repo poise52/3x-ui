@@ -146,7 +146,7 @@ func TestParse_RealitySettingsAreXrayFields(t *testing.T) {
 }
 
 func TestParse_TLSSecurityMapped(t *testing.T) {
-	res, err := ParseLink("trojan://pw@h.com:443?type=tcp&security=tls&sni=SNI&fp=chrome&alpn=h2,http/1.1&ech=ECH&vcn=VCN&pcs=PCS&cs=TLS_AES_128_GCM_SHA256")
+	res, err := ParseLink("vless://uuid@h.com:443?type=tcp&security=tls&sni=SNI&fp=chrome&alpn=h2,http/1.1&ech=ECH&vcn=VCN&pcs=PCS&cs=TLS_AES_128_GCM_SHA256")
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -200,78 +200,6 @@ func TestParse_XhttpExtraAndSnakeCaseFields(t *testing.T) {
 	}
 }
 
-func TestParse_VmessXhttpInlineFields(t *testing.T) {
-	// The vmess emitter writes the XHTTP extra fields at the top level of the link JSON.
-	cases := []struct {
-		name  string
-		extra string
-		want  map[string]any
-	}{
-		{
-			name:  "session placement and padding obfs",
-			extra: `"sessionIDPlacement":"header","sessionIDKey":"X-Sid","sessionPlacement":"header","sessionKey":"X-Sid","xPaddingObfsMode":true,"xPaddingKey":"pk","xPaddingHeader":"X-Pad","xPaddingPlacement":"header","xPaddingMethod":"tokenish"`,
-			want: map[string]any{
-				"sessionIDPlacement": "header", "sessionIDKey": "X-Sid", "xPaddingObfsMode": true,
-				"xPaddingKey": "pk", "xPaddingHeader": "X-Pad", "xPaddingPlacement": "header", "xPaddingMethod": "tokenish",
-			},
-		},
-		{
-			name:  "uplink and xmux",
-			extra: `"uplinkDataPlacement":"cookie","uplinkDataKey":"d","uplinkHTTPMethod":"PUT","uplinkChunkSize":4096,"xmux":{"maxConcurrency":"16-32"}`,
-			want: map[string]any{
-				"uplinkDataPlacement": "cookie", "uplinkDataKey": "d", "uplinkHTTPMethod": "PUT",
-				"uplinkChunkSize": float64(4096), "xmux": map[string]any{"maxConcurrency": "16-32"},
-			},
-		},
-		{
-			name:  "legacy session keys",
-			extra: `"sessionPlacement":"query","sessionKey":"sid"`,
-			want:  map[string]any{"sessionIDPlacement": "query", "sessionIDKey": "sid"},
-		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			inner := `{"v":"2","add":"h","port":443,"id":"11111111-2222-4333-8444-555555555555","net":"xhttp","path":"/xh","mode":"packet-up","tls":"none",` + c.extra + `}`
-			res, err := ParseLink("vmess://" + base64.StdEncoding.EncodeToString([]byte(inner)))
-			if err != nil {
-				t.Fatalf("parse: %v", err)
-			}
-			xh := streamSub(t, res, "xhttpSettings")
-			for k, want := range c.want {
-				if !reflect.DeepEqual(xh[k], want) {
-					t.Errorf("xhttpSettings.%s = %#v, want %#v", k, xh[k], want)
-				}
-			}
-		})
-	}
-}
-
-func TestParse_VmessWSPathWithoutHostKey(t *testing.T) {
-	inner := `{"v":"2","add":"h","port":443,"id":"11111111-2222-4333-8444-555555555555","net":"ws","path":"/api","tls":"tls"}`
-	link := "vmess://" + base64.StdEncoding.EncodeToString([]byte(inner))
-	res, err := ParseLink(link)
-	if err != nil {
-		t.Fatalf("parse: %v", err)
-	}
-	wss := streamSub(t, res, "wsSettings")
-	if wss["path"] != "/api" {
-		t.Errorf("wsSettings path = %v, want /api (dropped when host key absent)", wss["path"])
-	}
-}
-
-func TestParse_VmessCipherSuites(t *testing.T) {
-	inner := `{"v":"2","add":"h","port":443,"id":"11111111-2222-4333-8444-555555555555","net":"ws","tls":"tls","cs":"TLS_AES_128_GCM_SHA256"}`
-	link := "vmess://" + base64.StdEncoding.EncodeToString([]byte(inner))
-	res, err := ParseLink(link)
-	if err != nil {
-		t.Fatalf("parse: %v", err)
-	}
-	tls := streamSub(t, res, "tlsSettings")
-	if tls["cipherSuites"] != "TLS_AES_128_GCM_SHA256" {
-		t.Errorf("tlsSettings cipherSuites = %v, want TLS_AES_128_GCM_SHA256", tls["cipherSuites"])
-	}
-}
-
 func TestParse_Hysteria2VerifyPeerCertByName(t *testing.T) {
 	res, err := ParseLink("hysteria2://auth@h.com:443?security=tls&sni=decoy.com&vcn=real-cert.com#r")
 	if err != nil {
@@ -306,27 +234,6 @@ func TestParseVless_CoreFields(t *testing.T) {
 	}
 }
 
-func TestParseTrojanAndSS_CoreFields(t *testing.T) {
-	tr, err := ParseLink("trojan://secret@t.com:443?type=tcp&security=tls#tj")
-	if err != nil {
-		t.Fatalf("parse trojan: %v", err)
-	}
-	srv := tr.Outbound["settings"].(map[string]any)["servers"].([]any)[0].(map[string]any)
-	if srv["address"] != "t.com" || srv["port"] != 443 || srv["password"] != "secret" {
-		t.Errorf("trojan server = %#v", srv)
-	}
-
-	ssLink := "ss://" + base64.StdEncoding.EncodeToString([]byte("aes-256-gcm:sspass")) + "@s.com:8388#ss1"
-	ss, err := ParseLink(ssLink)
-	if err != nil {
-		t.Fatalf("parse ss: %v", err)
-	}
-	ssrv := ss.Outbound["settings"].(map[string]any)["servers"].([]any)[0].(map[string]any)
-	if ssrv["address"] != "s.com" || ssrv["port"] != 8388 || ssrv["password"] != "sspass" || ssrv["method"] != "aes-256-gcm" {
-		t.Errorf("ss server = %#v", ssrv)
-	}
-}
-
 type mkcpMask struct{ header, value string }
 
 func mkcpLegacyMasks(t *testing.T, res *ParseResult) []mkcpMask {
@@ -343,11 +250,6 @@ func mkcpLegacyMasks(t *testing.T, res *ParseResult) []mkcpMask {
 		out = append(out, mkcpMask{header, value})
 	}
 	return out
-}
-
-func vmessKcpLink(fields string) string {
-	inner := `{"v":"2","add":"h.com","port":443,"id":"11111111-2222-4333-8444-555555555555","net":"kcp","tls":"none",` + fields + `}`
-	return "vmess://" + base64.StdEncoding.EncodeToString([]byte(inner))
 }
 
 func TestParse_KcpShareParams(t *testing.T) {
@@ -368,13 +270,6 @@ func TestParse_KcpShareParams(t *testing.T) {
 			wantMasks: []mkcpMask{{"", "secret-seed"}, {"wechat", ""}},
 		},
 		{
-			name:      "trojan header only adds no seed mask",
-			link:      "trojan://pw@h.com:443?type=kcp&headerType=srtp&security=none#kcp-tj",
-			wantMTU:   1350,
-			wantTTI:   20,
-			wantMasks: []mkcpMask{{"srtp", ""}},
-		},
-		{
 			name:      "seed only adds no header mask",
 			link:      "vless://uuid@h.com:443?type=kcp&headerType=none&seed=abc123&security=none",
 			wantMTU:   1350,
@@ -386,20 +281,6 @@ func TestParse_KcpShareParams(t *testing.T) {
 			link:    "vless://uuid@h.com:443?type=kcp&mtu=10&tti=5000&security=none",
 			wantMTU: 1350,
 			wantTTI: 20,
-		},
-		{
-			name:      "vmess header and seed from type and path",
-			link:      vmessKcpLink(`"type":"wechat-video","path":"secret-seed","mtu":1400,"tti":50`),
-			wantMTU:   1400,
-			wantTTI:   50,
-			wantMasks: []mkcpMask{{"", "secret-seed"}, {"wechat", ""}},
-		},
-		{
-			name:      "vmess fm mkcp-legacy mask wins over path",
-			link:      vmessKcpLink(`"type":"none","path":"s3cr3tSeed","mtu":1350,"tti":20,"fm":"{\"udp\":[{\"settings\":{\"header\":\"\",\"value\":\"s3cr3tSeed\"},\"type\":\"mkcp-legacy\"}]}"`),
-			wantMTU:   1350,
-			wantTTI:   20,
-			wantMasks: []mkcpMask{{"", "s3cr3tSeed"}},
 		},
 	}
 	for _, c := range cases {
@@ -416,18 +297,6 @@ func TestParse_KcpShareParams(t *testing.T) {
 				t.Fatalf("mkcp-legacy masks = %v, want %v", got, c.wantMasks)
 			}
 		})
-	}
-}
-
-func TestParse_VmessFinalMask(t *testing.T) {
-	res, err := ParseLink(vmessKcpLink(`"type":"none","fm":"{\"udp\":[{\"settings\":{\"password\":\"obfspw123\"},\"type\":\"salamander\"}]}"`))
-	if err != nil {
-		t.Fatalf("parse: %v", err)
-	}
-	udp := finalmaskUDP(t, res)
-	want := []any{map[string]any{"type": "salamander", "settings": map[string]any{"password": "obfspw123"}}}
-	if !reflect.DeepEqual(udp, want) {
-		t.Fatalf("finalmask.udp = %#v, want %#v", udp, want)
 	}
 }
 
@@ -466,10 +335,8 @@ func TestParse_RemarkDecodedOnce(t *testing.T) {
 	}
 	prefixes := []string{
 		"vless://uuid@1.2.3.4:443?type=tcp#",
-		"trojan://pw@1.2.3.4:443#",
 		"hysteria2://auth@1.2.3.4:443#",
 		"wireguard://key@1.2.3.4:51820?publickey=pub#",
-		"ss://YWVzLTI1Ni1nY206cHc@1.2.3.4:8388#",
 	}
 	for _, p := range prefixes {
 		for _, c := range cases {

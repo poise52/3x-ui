@@ -5,9 +5,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database/inboundmove"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database/inboundmove"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 )
 
 // inboundMoveSnapshot is the coordinator's source state. It includes credentials

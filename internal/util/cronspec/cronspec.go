@@ -6,7 +6,7 @@ import (
 
 	"github.com/robfig/cron/v3"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
 )
 
 // The panel scheduler runs WithSeconds(), whose parser rejects five-field crontab,

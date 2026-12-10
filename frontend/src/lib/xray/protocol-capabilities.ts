@@ -5,22 +5,12 @@
 // called against a partial-row, a full form value, or a hand-built test
 // fixture without the caller projecting a whole object.
 
-const TLS_ELIGIBLE_PROTOCOLS = ['vmess', 'vless', 'trojan', 'shadowsocks'];
+const TLS_ELIGIBLE_PROTOCOLS = ['vless'];
 const TLS_NETWORKS = ['tcp', 'ws', 'http', 'grpc', 'httpupgrade', 'xhttp'];
-const REALITY_ELIGIBLE_PROTOCOLS = ['vless', 'trojan'];
+const REALITY_ELIGIBLE_PROTOCOLS = ['vless'];
 const REALITY_NETWORKS = ['tcp', 'http', 'grpc', 'xhttp'];
-const STREAM_PROTOCOLS = [
-  'vmess',
-  'vless',
-  'trojan',
-  'shadowsocks',
-  'hysteria',
-  'wireguard',
-  'tunnel',
-  'masque',
-];
+const STREAM_PROTOCOLS = ['vless', 'hysteria', 'wireguard', 'tunnel', 'masque'];
 const VISION_FLOW = 'xtls-rprx-vision';
-const SS_2022_PREFIX = '2022';
 
 export interface CapabilityProtocolSlice {
   protocol: string;
@@ -30,10 +20,6 @@ export interface CapabilityProtocolSlice {
 
 export interface CapabilityVlessSlice extends CapabilityProtocolSlice {
   settings?: { encryption?: string; decryption?: string; clients?: { flow?: string }[] };
-}
-
-export interface CapabilityShadowsocksSlice extends CapabilityProtocolSlice {
-  settings?: { encryption?: string; method?: string };
 }
 
 export function canEnableTls(values: CapabilityProtocolSlice): boolean {
@@ -53,8 +39,6 @@ export function canEnableOutboundTls(values: CapabilityProtocolSlice): boolean {
 
 export function canEnableReality(values: CapabilityProtocolSlice): boolean {
   const network = values.streamSettings?.network ?? '';
-  if (values.protocol === 'vmess')
-    return network === 'tcp' || network === 'grpc' || network === 'xhttp';
   if (!REALITY_ELIGIBLE_PROTOCOLS.includes(values.protocol)) return false;
   return REALITY_NETWORKS.includes(network);
 }
@@ -88,13 +72,9 @@ export function canEnableStream(values: { protocol: string }): boolean {
   return STREAM_PROTOCOLS.includes(values.protocol);
 }
 
-// mtproto and amneziawg are served by an external process/interface, not
-// Xray, so the Xray sniffing block does not apply to either. Every other
-// inbound supports sniffing.
+// tuic handles sniffing itself. Every other inbound supports Xray sniffing.
 export function canEnableSniffing(values: { protocol: string }): boolean {
-  return (
-    values.protocol !== 'mtproto' && values.protocol !== 'amneziawg' && values.protocol !== 'tuic'
-  );
+  return values.protocol !== 'tuic';
 }
 
 // Vision seed applies only when XTLS Vision (TCP/TLS) flow is selected
@@ -104,9 +84,4 @@ export function canEnableVisionSeed(values: CapabilityVlessSlice): boolean {
   const clients = values.settings?.clients;
   if (!Array.isArray(clients)) return false;
   return clients.some((c) => c?.flow === VISION_FLOW);
-}
-
-export function isSS2022(values: CapabilityShadowsocksSlice): boolean {
-  const method = values.protocol === 'shadowsocks' ? (values.settings?.method ?? '') : '';
-  return method.substring(0, 4) === SS_2022_PREFIX;
 }

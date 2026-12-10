@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
 )
 
 // genMasqueLink renders v2rayNG's masque:// form. Its userinfo is a WARP private key, so

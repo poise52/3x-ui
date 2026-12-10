@@ -7,9 +7,9 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 )
 
 // pendingXraySessionDrop asks the next tick to replace the core: the API removed a client's
@@ -96,7 +96,7 @@ func removalLeavesXraySessions(inbound *model.Inbound) bool {
 		return false
 	}
 	switch inbound.Protocol {
-	case model.MTProto, model.AmneziaWG, model.TUIC, model.WireGuard:
+	case model.TUIC, model.WireGuard:
 		return false
 	default:
 		return true

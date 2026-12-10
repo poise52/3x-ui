@@ -16,12 +16,12 @@ import (
 
 	yaml "github.com/goccy/go-yaml"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/util/netsafe"
+	"github.com/poise52/3x-ui/v3/internal/web/service"
 )
 
 // Remote sources reuse the existing settings fields (one HTTPS URL = remote,

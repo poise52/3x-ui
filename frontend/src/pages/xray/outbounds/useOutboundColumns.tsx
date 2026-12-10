@@ -170,9 +170,7 @@ export function useOutboundColumns({
             </Tooltip>
             <div className="protocol-line">
               <Tag color="green">{record.protocol}</Tag>
-              {[Protocols.VMess, Protocols.VLESS, Protocols.Trojan, Protocols.Shadowsocks].some(
-                (id) => isOutboundProtocol(record, id),
-              ) && (
+              {isOutboundProtocol(record, Protocols.VLESS) && (
                 <>
                   <Tag>{record.streamSettings?.network}</Tag>
                   {showSecurity(record.streamSettings?.security) && (

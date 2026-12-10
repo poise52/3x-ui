@@ -11,10 +11,10 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	wgutil "github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	wgutil "github.com/poise52/3x-ui/v3/internal/util/wireguard"
+	"github.com/poise52/3x-ui/v3/internal/web/runtime"
 )
 
 type WireguardDeviceInbound struct {

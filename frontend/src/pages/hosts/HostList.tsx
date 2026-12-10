@@ -37,14 +37,9 @@ interface HostListProps {
 
 const INBOUND_PROTOCOL_COLORS: Record<string, string> = {
   vless: 'blue',
-  vmess: 'geekblue',
-  trojan: 'volcano',
-  shadowsocks: 'magenta',
   hysteria: 'cyan',
   hysteria2: 'green',
   wireguard: 'gold',
-  amneziawg: 'yellow',
-  http: 'purple',
   mixed: 'lime',
   tunnel: 'orange',
   tuic: 'orange',

@@ -13,10 +13,10 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/inbounddetails"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/inboundsummary"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/web/inbounddetails"
+	"github.com/poise52/3x-ui/v3/internal/web/inboundsummary"
 )
 
 // GetInboundBadgeClients reads the authorized inbound and page from one database view.

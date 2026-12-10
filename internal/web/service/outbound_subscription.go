@@ -18,14 +18,13 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/amneziawg"
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/link"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/util/link"
+	"github.com/poise52/3x-ui/v3/internal/util/netsafe"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 )
 
 // filterOutboundsRejectedByCore drops outbounds the vendored xray-core config
@@ -46,9 +45,7 @@ func filterOutboundsRejectedByCore(label string, outbounds []any) ([]any, []stri
 		raw, err := json.Marshal(ob)
 		if err == nil {
 			var buildErr error
-			if amneziawg.IsAmneziaWGOutbound(raw) {
-				buildErr = amneziawg.ValidateAmneziaWGOutbound("subscription", raw) // tags may be unassigned yet
-			} else if buildErr = xray.ValidateOutboundConfig(raw); buildErr != nil && shouldSkipLegacyUnencryptedOutboundRejection(coreVersion, raw, buildErr) {
+			if buildErr = xray.ValidateOutboundConfig(raw); buildErr != nil && shouldSkipLegacyUnencryptedOutboundRejection(coreVersion, raw, buildErr) {
 				buildErr = nil
 			}
 			if buildErr != nil {
@@ -859,33 +856,6 @@ func (s *OutboundSubscriptionService) AllActiveOutbounds() ([]any, error) {
 		return nil, err
 	}
 	return append(prepend, appendList...), nil
-}
-
-// ActiveAmneziaWGOutbounds returns the subscribed amneziawg outbounds config generation keeps,
-// without xray-core builds or drop logs: the AmneziaWG job calls it every tick.
-func (s *OutboundSubscriptionService) ActiveAmneziaWGOutbounds() ([]json.RawMessage, error) {
-	var subs []*model.OutboundSubscription
-	if err := database.GetDB().Where("enabled = ?", true).Find(&subs).Error; err != nil {
-		return nil, err
-	}
-	ownPorts := xrayOwnPorts()
-	var out []json.RawMessage
-	for _, sub := range subs {
-		var stored []json.RawMessage
-		if json.Unmarshal([]byte(sub.LastFetchedOutbounds), &stored) != nil {
-			continue
-		}
-		for _, raw := range stored {
-			if !amneziawg.IsAmneziaWGOutbound(raw) || amneziawg.ValidateAmneziaWGOutbound("subscription", raw) != nil {
-				continue
-			}
-			var ob map[string]any
-			if json.Unmarshal(raw, &ob) == nil && internalDialTarget(ob, sub.AllowPrivate, ownPorts) == "" {
-				out = append(out, raw)
-			}
-		}
-	}
-	return out, nil
 }
 
 // activeOutboundsSplit returns the active subscription outbounds split into those

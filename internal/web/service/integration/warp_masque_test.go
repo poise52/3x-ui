@@ -15,9 +15,9 @@ import (
 
 	"github.com/xtls/xray-core/infra/conf"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/dbtest"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/dbtest"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
 )
 
 func withWarpMasqueAPIBase(t *testing.T, base string) {

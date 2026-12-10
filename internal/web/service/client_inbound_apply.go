@@ -9,15 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/amneziawg"
-	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgkern"
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/random"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/util/random"
+	"github.com/poise52/3x-ui/v3/internal/web/runtime"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 
 	"gorm.io/gorm"
 )
@@ -142,77 +140,6 @@ func localBatchRemoveUsers(rt runtime.Runtime, ib *model.Inbound, emails []strin
 		}
 	}
 	return removedAny, needRestart
-}
-
-func validateAmneziaWGClientWrite(inbound *model.Inbound, clients []model.Client, previousEmail string) error {
-	if inbound.Protocol != model.AmneziaWG {
-		return nil
-	}
-	var settings amneziawg.InboundSettings
-	if err := json.Unmarshal([]byte(inbound.Settings), &settings); err != nil {
-		return fmt.Errorf("amneziawg: invalid settings: %w", err)
-	}
-	for _, client := range clients {
-		for _, value := range []struct{ field, value string }{
-			{"email", client.Email},
-			{"publicKey", client.PublicKey},
-			{"preSharedKey", client.PreSharedKey},
-		} {
-			if err := amneziawg.ValidateConfigValue(value.field, value.value); err != nil {
-				return fmt.Errorf("amneziawg: client %q: %w", client.Email, err)
-			}
-		}
-		for _, allowedIP := range client.AllowedIPs {
-			if err := amneziawg.ValidateConfigValue("allowedIPs", allowedIP); err != nil {
-				return fmt.Errorf("amneziawg: client %q: %w", client.Email, err)
-			}
-		}
-	}
-	if settings.Server == nil || !settings.Server.KernelMode {
-		return nil
-	}
-	inst := amneziawg.Instance{Listen: inbound.Listen, IPv6Enabled: settings.Server.IPv6Enabled}
-	v4Base, _, err := defaultAmneziaWGSubnetBases(inbound.Settings)
-	if err != nil {
-		return err
-	}
-	inst.Address = []string{v4Base}
-	for _, client := range clients {
-		inst.Peers = append(inst.Peers, amneziawg.Peer{
-			Email: client.Email, AllowedIPs: client.AllowedIPs, ForwardedPorts: client.ForwardedPortsSpec(),
-		})
-	}
-	if err := amneziawgkern.ValidateInstanceFeatures(inst, settings.Server.RouteThroughXray); err != nil {
-		return err
-	}
-	if !inbound.Enable {
-		return nil
-	}
-	inst.Peers = nil
-	for _, client := range clients {
-		if !client.Enable {
-			continue
-		}
-		allowedIPs := client.AllowedIPs
-		for _, old := range settings.Clients {
-			if previousEmail == "" || !strings.EqualFold(old.Email, previousEmail) {
-				continue
-			}
-			if len(allowedIPs) == 0 {
-				allowedIPs = old.AllowedIPs
-			}
-			// Preserve legacy addresses on active peers; validate newly added
-			// addresses, or every address when enabling a disabled peer.
-			if old.Enable {
-				allowedIPs = slices.DeleteFunc(slices.Clone(allowedIPs), func(ip string) bool {
-					return slices.Contains(old.AllowedIPs, ip)
-				})
-			}
-			break
-		}
-		inst.Peers = append(inst.Peers, amneziawg.Peer{Email: client.Email, AllowedIPs: allowedIPs})
-	}
-	return amneziawgkern.ValidatePeerSubnets(inst)
 }
 
 func sameClientConfigExceptUpdatedAt(a, b map[string]any) bool {
@@ -464,7 +391,7 @@ func (s *ClientService) delInboundClients(inboundSvc *InboundService, inboundId 
 func (s *ClientService) otherTunnelAllowedIPs(db *gorm.DB, inboundSvc *InboundService, excludeID int, selfEmails map[string]struct{}) (map[string]string, error) {
 	var inbounds []*model.Inbound
 	err := db.Model(model.Inbound{}).
-		Where("protocol IN ? AND id != ?", []model.Protocol{model.WireGuard, model.AmneziaWG}, excludeID).
+		Where("protocol = ? AND id != ?", model.WireGuard, excludeID).
 		Find(&inbounds).Error
 	if err != nil {
 		return nil, err
@@ -626,7 +553,7 @@ func (s *ClientService) addInboundClient(inboundSvc *InboundService, data *model
 	}
 
 	var selfEmails map[string]struct{}
-	if oldInbound.Protocol == model.WireGuard || oldInbound.Protocol == model.AmneziaWG {
+	if oldInbound.Protocol == model.WireGuard {
 		selfEmails = make(map[string]struct{}, len(clients))
 		for _, c := range clients {
 			if c.Email != "" {
@@ -637,36 +564,14 @@ func (s *ClientService) addInboundClient(inboundSvc *InboundService, data *model
 		if cErr != nil {
 			return false, cErr
 		}
-		if oldInbound.Protocol == model.WireGuard {
-			if dErr := defaultWireguardClients(oldInbound.Settings, existingClients, clients, interfaceClients, crossUsed); dErr != nil {
-				return false, dErr
-			}
+		if dErr := defaultWireguardClients(oldInbound.Settings, existingClients, clients, interfaceClients, crossUsed); dErr != nil {
+			return false, dErr
 		}
-		if oldInbound.Protocol == model.AmneziaWG {
-			if dErr := defaultAmneziaWGClients(oldInbound.Settings, existingClients, clients, interfaceClients, crossUsed); dErr != nil {
-				return false, dErr
-			}
-		}
-	}
-	if err := validateAmneziaWGClientWrite(oldInbound, clients, ""); err != nil {
-		return false, err
 	}
 
-	var portCtx portConflictContext
-	if oldInbound.Protocol == model.AmneziaWG {
-		portCtx, err = inboundSvc.loadPortConflictContext(database.GetDB(), oldInbound.NodeID)
-		if err != nil {
-			return false, err
-		}
-	}
 	for _, client := range clients {
 		if err := validateClientRequiredCredentials(oldInbound.Protocol, client); err != nil {
 			return false, err
-		}
-		if oldInbound.Protocol == model.AmneziaWG {
-			if hit := inboundSvc.checkForwardedPortsConflict(portCtx, client.ForwardedPortsSpec()); hit != "" {
-				return false, common.NewError("amneziawg: forwardedPorts collides with", hit)
-			}
 		}
 	}
 
@@ -674,10 +579,6 @@ func (s *ClientService) addInboundClient(inboundSvc *InboundService, data *model
 	err = json.Unmarshal([]byte(oldInbound.Settings), &oldSettings)
 	if err != nil {
 		return false, err
-	}
-
-	if oldInbound.Protocol == model.Shadowsocks {
-		applyShadowsocksClientMethod(interfaceClients, oldSettings)
 	}
 
 	oldClients, _ := oldSettings["clients"].([]any)
@@ -712,7 +613,7 @@ func (s *ClientService) addInboundClient(inboundSvc *InboundService, data *model
 	write := func(tx *gorm.DB) error {
 		// lockInbound is per-inbound, so the pre-tx cross-inbound checks race
 		// concurrent writers on other inbounds — re-run them in here (#6225).
-		if oldInbound.Protocol == model.WireGuard || oldInbound.Protocol == model.AmneziaWG {
+		if oldInbound.Protocol == model.WireGuard {
 			crossUsed, cErr := s.otherTunnelAllowedIPs(tx, inboundSvc, oldInbound.Id, selfEmails)
 			if cErr != nil {
 				return cErr
@@ -724,17 +625,6 @@ func (s *ClientService) addInboundClient(inboundSvc *InboundService, data *model
 			for i := range clients {
 				if entry, taken := wireguardAllowedIPsOverlap(model.WireguardAllowedIPs(clients[i]), crossAddrs); taken != "" {
 					return common.NewError("allowedIPs entry", entry, "overlaps", taken, "used by a client on", crossUsed[taken])
-				}
-			}
-		}
-		if oldInbound.Protocol == model.AmneziaWG {
-			txPortCtx, pErr := inboundSvc.loadPortConflictContext(tx, oldInbound.NodeID)
-			if pErr != nil {
-				return pErr
-			}
-			for i := range clients {
-				if hit := inboundSvc.checkForwardedPortsConflict(txPortCtx, clients[i].ForwardedPortsSpec()); hit != "" {
-					return common.NewError("amneziawg: forwardedPorts collides with", hit)
 				}
 			}
 		}
@@ -788,17 +678,10 @@ func (s *ClientService) addInboundClient(inboundSvc *InboundService, data *model
 	if oldInbound.NodeID == nil {
 		if !push {
 			needRestart = true
-		} else if oldInbound.Protocol == model.MTProto {
-			inboundSvc.applyLocalMtproto(oldInbound.Id)
-		} else if oldInbound.Protocol == model.AmneziaWG {
-			inboundSvc.applyLocalAmneziaWG(oldInbound.Id)
 		} else if oldInbound.Protocol == model.TUIC {
 			inboundSvc.applyLocalTuic(oldInbound.Id)
 		} else {
 			cipher := ""
-			if oldInbound.Protocol == model.Shadowsocks {
-				cipher, _ = oldSettings["method"].(string)
-			}
 			addOps := make([]runtime.UserAddOp, 0, len(clients))
 			for i := range clients {
 				if len(clients[i].Email) == 0 {
@@ -913,15 +796,11 @@ func (s *ClientService) updateInboundClient(inboundSvc *InboundService, data *mo
 
 	newClientId := ""
 	switch oldInbound.Protocol {
-	case "trojan", "masque":
+	case "masque":
 		newClientId = clients[0].Password
-	case "shadowsocks":
-		newClientId = clients[0].Email
 	case "hysteria":
 		newClientId = clients[0].Auth
-	case "wireguard", "amneziawg":
-		newClientId = clients[0].Email
-	case "mtproto":
+	case "wireguard":
 		newClientId = clients[0].Email
 	default:
 		newClientId = clients[0].ID
@@ -945,9 +824,6 @@ func (s *ClientService) updateInboundClient(inboundSvc *InboundService, data *mo
 	if strings.TrimSpace(clients[0].Email) == "" {
 		return false, common.NewError("client email is required")
 	}
-	if oldInbound.Protocol == model.MTProto && clients[0].AdTag != "" && !model.ValidMtprotoAdTag(clients[0].AdTag) {
-		return false, common.NewError("mtproto client ad tag must be 32 hex characters")
-	}
 
 	if clients[0].Email != oldEmail {
 		existEmail, err := s.checkEmailsExistForClients(inboundSvc, clients)
@@ -962,7 +838,7 @@ func (s *ClientService) updateInboundClient(inboundSvc *InboundService, data *mo
 	// WireGuard/AmneziaWG keys are never rotated by an edit: when the incoming
 	// payload omits them (a metadata-only change), carry the stored credentials
 	// forward so the settings JSON and the running peer keep the client's identity.
-	if (oldInbound.Protocol == model.WireGuard || oldInbound.Protocol == model.AmneziaWG) && clientIndex >= 0 && clientIndex < len(oldClients) {
+	if oldInbound.Protocol == model.WireGuard && clientIndex >= 0 && clientIndex < len(oldClients) {
 		old := oldClients[clientIndex]
 		if clients[0].WireguardDevices == nil {
 			clients[0].WireguardDevices = model.CloneWireguardDevices(old.WireguardDevices)
@@ -1005,10 +881,6 @@ func (s *ClientService) updateInboundClient(inboundSvc *InboundService, data *mo
 		if clients[0].KeepAlive == nil {
 			clients[0].KeepAlive = old.KeepAlive
 		}
-		// AWG partial edits (nil: the field was not sent) keep the stored spec; "" withdraws it.
-		if oldInbound.Protocol == model.AmneziaWG && clients[0].ForwardedPorts == nil {
-			clients[0].ForwardedPorts = old.ForwardedPorts
-		}
 	}
 	if oldInbound.Protocol == model.WireGuard {
 		crossUsed, err := s.otherTunnelAllowedIPs(database.GetDB(), inboundSvc, oldInbound.Id, map[string]struct{}{strings.ToLower(oldEmail): {}})
@@ -1023,18 +895,6 @@ func (s *ClientService) updateInboundClient(inboundSvc *InboundService, data *mo
 		}
 		if err := validateWireguardDevices(oldInbound.Settings, peers, &clients[0], crossUsed); err != nil {
 			return false, err
-		}
-	}
-	if err := validateAmneziaWGClientWrite(oldInbound, clients, oldEmail); err != nil {
-		return false, err
-	}
-	if oldInbound.Protocol == model.AmneziaWG {
-		portCtx, err := inboundSvc.loadPortConflictContext(database.GetDB(), oldInbound.NodeID)
-		if err != nil {
-			return false, err
-		}
-		if hit := inboundSvc.checkForwardedPortsConflict(portCtx, clients[0].ForwardedPortsSpec()); hit != "" {
-			return false, common.NewError("amneziawg: forwardedPorts collides with", hit)
 		}
 	}
 
@@ -1056,9 +916,6 @@ func (s *ClientService) updateInboundClient(inboundSvc *InboundService, data *mo
 			preservedSubID, _ = oldMap["subId"].(string)
 		}
 	}
-	if oldInbound.Protocol == model.Shadowsocks {
-		applyShadowsocksClientMethod(interfaceClients, oldSettings)
-	}
 	if len(interfaceClients) > 0 {
 		if newMap, ok := interfaceClients[0].(map[string]any); ok {
 			if preservedCreated == nil {
@@ -1076,22 +933,17 @@ func (s *ClientService) updateInboundClient(inboundSvc *InboundService, data *mo
 			if v, ok2 := newMap["subId"].(string); ok2 {
 				clients[0].SubID = v
 			}
-			if oldInbound.Protocol == model.WireGuard || oldInbound.Protocol == model.AmneziaWG {
+			if oldInbound.Protocol == model.WireGuard {
 				newMap["privateKey"] = clients[0].PrivateKey
 				newMap["publicKey"] = clients[0].PublicKey
 				newMap["allowedIPs"] = clients[0].AllowedIPs
-				if oldInbound.Protocol == model.WireGuard {
-					newMap["wireguardDevices"] = clients[0].WireguardDevices
-					newMap["wgDeviceLimit"] = clients[0].WgDeviceLimit
-				}
+				newMap["wireguardDevices"] = clients[0].WireguardDevices
+				newMap["wgDeviceLimit"] = clients[0].WgDeviceLimit
 				if clients[0].PreSharedKey != "" {
 					newMap["preSharedKey"] = clients[0].PreSharedKey
 				}
 				if clients[0].KeepAlive != nil {
 					newMap["keepAlive"] = clients[0].KeepAlive
-				}
-				if oldInbound.Protocol == model.AmneziaWG && clients[0].ForwardedPortsSpec() != "" {
-					newMap["forwardedPorts"] = clients[0].ForwardedPortsSpec()
 				}
 			}
 			// Withdrawn forwards are stored as no spec at all, whatever the protocol.
@@ -1187,15 +1039,6 @@ func (s *ClientService) updateInboundClient(inboundSvc *InboundService, data *mo
 			}
 			if err := validateWireguardDevices(oldInbound.Settings, others, &clients[0], crossUsed); err != nil {
 				return err
-			}
-		}
-		if oldInbound.Protocol == model.AmneziaWG {
-			txPortCtx, pErr := inboundSvc.loadPortConflictContext(tx, oldInbound.NodeID)
-			if pErr != nil {
-				return pErr
-			}
-			if hit := inboundSvc.checkForwardedPortsConflict(txPortCtx, clients[0].ForwardedPortsSpec()); hit != "" {
-				return common.NewError("amneziawg: forwardedPorts collides with", hit)
 			}
 		}
 		if !forceRuntimeSync && oldInbound.NodeID == nil && len(oldEmail) > 0 && oldClients[clientIndex].Enable && clients[0].Enable {
@@ -1295,10 +1138,6 @@ func (s *ClientService) updateInboundClient(inboundSvc *InboundService, data *mo
 		if oldInbound.NodeID == nil {
 			if !push {
 				needRestart = true
-			} else if oldInbound.Protocol == model.MTProto {
-				inboundSvc.applyLocalMtproto(oldInbound.Id)
-			} else if oldInbound.Protocol == model.AmneziaWG {
-				inboundSvc.applyLocalAmneziaWG(oldInbound.Id)
 			} else if oldInbound.Protocol == model.TUIC {
 				inboundSvc.applyLocalTuic(oldInbound.Id)
 			} else {
@@ -1326,11 +1165,7 @@ func (s *ClientService) updateInboundClient(inboundSvc *InboundService, data *mo
 						}
 					}
 					if clients[0].Enable {
-						cipher := ""
-						if oldInbound.Protocol == "shadowsocks" {
-							cipher, _ = oldSettings["method"].(string)
-						}
-						err1 := rt.AddUser(context.Background(), oldInbound, coreUserFromClient(&clients[0], cipher))
+						err1 := rt.AddUser(context.Background(), oldInbound, coreUserFromClient(&clients[0], ""))
 						if err1 == nil {
 							logger.Debug("Client edited on", rt.Name(), ":", clients[0].Email)
 						} else {
@@ -1533,16 +1368,7 @@ func (s *ClientService) delInboundClientByEmail(ctx context.Context, inboundSvc 
 	// inbound's runtime even when the same email survives in another inbound.
 	if len(email) > 0 {
 		if oldInbound.NodeID == nil {
-			if oldInbound.Protocol == model.MTProto {
-				// mtg serves the full secret set, so any client delete re-applies
-				// it (removing the last client stops the sidecar) regardless of the
-				// client's enable state.
-				inboundSvc.applyLocalMtproto(oldInbound.Id)
-			} else if oldInbound.Protocol == model.AmneziaWG {
-				// Same reasoning as MTProto above: the interface config is
-				// regenerated from the full peer set, so any delete re-applies it.
-				inboundSvc.applyLocalAmneziaWG(oldInbound.Id)
-			} else if oldInbound.Protocol == model.TUIC {
+			if oldInbound.Protocol == model.TUIC {
 				inboundSvc.applyLocalTuic(oldInbound.Id)
 			} else if needApiDel {
 				// Local inbound: a disabled client isn't in the running Xray, so only

@@ -4,9 +4,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 )
 
 // NodeView is the browser/API read contract for nodes. Credentials are

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Form, Input, InputNumber, Modal, Select, Tabs, message } from 'antd';
+import { Alert, Form, InputNumber, Modal, Select, Tabs, message } from 'antd';
 import { FormProvider, useForm } from 'react-hook-form';
 
 import {
@@ -27,7 +27,6 @@ const EMPTY: ClientBulkAdjustFormValues & ExternalLinksFormValues = {
   addGB: 0,
   flow: '',
   limitHwid: null,
-  adTag: '',
   externalLinks: [],
 };
 
@@ -40,7 +39,6 @@ interface ClientBulkAdjustModalProps {
     addBytes: number,
     flow: string,
     limitHwid?: number | null,
-    adTag?: string,
     externalLinks?: ExternalLinkInput[],
   ) => Promise<BulkAdjustResult | null>;
 }
@@ -81,7 +79,6 @@ export default function ClientBulkAdjustModal({
               (values.limitHwid as unknown) !== ''
                 ? Math.trunc(Number(values.limitHwid))
                 : null,
-            adTag: values.adTag?.trim() ?? '',
           });
     if (!validated.success) {
       messageApi.warning(t(validated.error.issues[0]?.message ?? 'somethingWentWrong'));
@@ -92,13 +89,12 @@ export default function ClientBulkAdjustModal({
     const gb = 'addGB' in data ? data.addGB : 0;
     const flowValue = 'flow' in data ? data.flow : '';
     const limitHwid = 'limitHwid' in data ? data.limitHwid : null;
-    const adTag = 'adTag' in data ? data.adTag : '';
     const externalLinks =
       'externalLinks' in data ? data.externalLinks.filter((row) => row.value !== '') : undefined;
     setSubmitting(true);
     try {
       const bytes = Math.trunc(gb * GB);
-      const result = await onSubmit(days, bytes, flowValue, limitHwid, adTag, externalLinks);
+      const result = await onSubmit(days, bytes, flowValue, limitHwid, externalLinks);
       if (!result) return;
       const ok = result.adjusted ?? 0;
       const skipped = result.skippedCount ?? result.skipped?.length ?? 0;
@@ -188,13 +184,6 @@ export default function ClientBulkAdjustModal({
                           precision={0}
                           placeholder={t('pages.clients.bulkFlowNoChange')}
                         />
-                      </FormField>
-                      <FormField
-                        name="adTag"
-                        label={t('pages.clients.mtprotoAdTag')}
-                        extra={t('pages.clients.bulkAdTagHint')}
-                      >
-                        <Input placeholder={t('pages.clients.bulkFlowNoChange')} allowClear />
                       </FormField>
                     </>
                   ),

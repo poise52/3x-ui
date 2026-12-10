@@ -37,7 +37,6 @@ export interface InboundInfo {
   isHttpupgrade: boolean;
   isXHTTP: boolean;
   isGrpc: boolean;
-  isSS2022: boolean;
   isVlessTlsFlow: boolean;
   host: string | null;
   path: string | null;
@@ -59,12 +58,8 @@ export interface DBInboundLike {
   protocol: string;
   remark: string;
   enable?: boolean;
-  isVMess?: boolean;
   isVLess?: boolean;
-  isTrojan?: boolean;
-  isSS?: boolean;
   isMixed?: boolean;
-  isHTTP?: boolean;
   isWireguard?: boolean;
   settings: unknown;
   streamSettings: unknown;

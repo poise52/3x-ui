@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
 
 	"github.com/mymmrac/telego"
 	tu "github.com/mymmrac/telego/telegoutil"
@@ -45,11 +45,10 @@ func (t *Tgbot) getInboundUsages() string {
 }
 
 // addClientExcludedProtocols are the protocols with no per-client model: Tunnel
-// has no clients, Mixed/HTTP authenticate at the inbound level, not per-client.
+// has no clients, Mixed authenticates at the inbound level, not per-client.
 var addClientExcludedProtocols = map[model.Protocol]bool{
 	model.Tunnel: true,
 	model.Mixed:  true,
-	model.HTTP:   true,
 }
 
 // getInboundsAttachPicker builds a toggle picker over multi-client inbounds

@@ -4,10 +4,10 @@ import (
 	"context"
 	"slices"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/web/runtime"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 
 	"gorm.io/gorm"
 )
@@ -136,14 +136,6 @@ func (s *InboundService) applyTrafficMutationBatch(b *trafficMutationBatch) bool
 	var removed map[string]map[string]struct{}
 	for i := range b.localPlans {
 		plan := &b.localPlans[i]
-		if plan.inbound.Protocol == model.MTProto {
-			s.applyLocalMtproto(plan.inbound.Id)
-			continue
-		}
-		if plan.inbound.Protocol == model.AmneziaWG {
-			s.applyLocalAmneziaWG(plan.inbound.Id)
-			continue
-		}
 		if plan.inbound.Protocol == model.TUIC {
 			s.applyLocalTuic(plan.inbound.Id)
 			continue

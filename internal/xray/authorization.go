@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 
-	wgutil "github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
+	wgutil "github.com/poise52/3x-ui/v3/internal/util/wireguard"
 )
 
 // A credential is scoped to a handler. Email is the runtime removal selector,
@@ -36,10 +36,8 @@ func credentialKey(protocol, kind, value string) authorizationKey {
 func userAuthorizationKey(protocol string, user map[string]any) (authorizationKey, bool) {
 	field := ""
 	switch protocol {
-	case "vmess", "vless":
+	case "vless":
 		field = "id"
-	case "trojan", "shadowsocks":
-		field = "password"
 	case "hysteria":
 		field = "auth"
 	case "masque":

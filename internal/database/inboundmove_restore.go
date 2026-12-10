@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
 )
 
 var ErrInboundMoveRestoreHistory = errors.New("restore requires a backup that preserves the current inbound move history")

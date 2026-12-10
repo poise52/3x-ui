@@ -14,7 +14,7 @@ type listClientsInput struct {
 	PageSize   int    `json:"page_size,omitempty" jsonschema:"rows per page, e.g. 50; default 25"`
 	Search     string `json:"search,omitempty" jsonschema:"substring of email, subId or comment, e.g. alice"`
 	Filter     string `json:"filter,omitempty" jsonschema:"comma-separated statuses from active, deactive, depleted, expiring, online"`
-	Protocol   string `json:"protocol,omitempty" jsonschema:"comma-separated inbound protocols, e.g. vless,trojan"`
+	Protocol   string `json:"protocol,omitempty" jsonschema:"comma-separated inbound protocols, e.g. vless,hysteria"`
 	InboundIDs string `json:"inbound_ids,omitempty" jsonschema:"comma-separated inbound IDs, e.g. 3,5"`
 	Group      string `json:"group,omitempty" jsonschema:"group name, e.g. vip"`
 	Sort       string `json:"sort,omitempty" jsonschema:"one of enable, email, inboundIds, traffic, remaining, expiryTime, createdAt, updatedAt, lastOnline"`
@@ -32,7 +32,7 @@ type clientEmailsInput struct {
 }
 
 type saveClientInput struct {
-	Client     map[string]any `json:"client" jsonschema:"client fields: email, totalGB (bytes, 0 = unlimited), expiryTime (Unix ms, e.g. 1767225600000; 0 = never), limitIp, limitHwid, tgId, subId, comment, group, enable, flow, and the credential: id (VLESS/VMess UUID) or password. Create generates omitted credentials; update needs only the fields that change"`
+	Client     map[string]any `json:"client" jsonschema:"client fields: email, totalGB (bytes, 0 = unlimited), expiryTime (Unix ms, e.g. 1767225600000; 0 = never), limitIp, limitHwid, tgId, subId, comment, group, enable, flow, and the credential: id (VLESS UUID), auth (Hysteria), or password (TUIC/MASQUE). Create generates omitted credentials; update needs only the fields that change"`
 	Email      string         `json:"email,omitempty" jsonschema:"current email of the client to update; omit to create"`
 	InboundIDs []int          `json:"inbound_ids,omitempty" jsonschema:"create: inbounds to attach to (required); update: limit the edit to these inbounds"`
 }
@@ -80,7 +80,6 @@ type adjustClientsInput struct {
 	AddBytes  int64    `json:"add_bytes,omitempty" jsonschema:"bytes added to quota, e.g. 10737418240 for 10 GB; negative lowers"`
 	Flow      string   `json:"flow,omitempty" jsonschema:"VLESS flow to set, e.g. xtls-rprx-vision"`
 	LimitHwid *int     `json:"limit_hwid,omitempty" jsonschema:"device limit to set, e.g. 2; 0 = unlimited"`
-	AdTag     string   `json:"ad_tag,omitempty" jsonschema:"mtproto ad tag to set"`
 }
 
 type clientLinksInput struct {
@@ -279,7 +278,7 @@ func addClientTools(s *sdk.Server, d *dispatcher) {
 
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "adjust_clients",
-		Description: "Extends or shortens clients' expiry and quota, optionally setting flow, device limit or ad tag, and keeps every other setting. " +
+		Description: "Extends or shortens clients' expiry and quota, optionally setting flow or device limit, and keeps every other setting. " +
 			"Use it for renewals instead of save_client.",
 		Annotations: destructive(),
 	}, func(ctx context.Context, _ *sdk.CallToolRequest, in adjustClientsInput) (*sdk.CallToolResult, any, error) {
@@ -288,13 +287,13 @@ func addClientTools(s *sdk.Server, d *dispatcher) {
 		}
 		return d.call(ctx, "POST", "/clients/bulkAdjust", nil, map[string]any{
 			"emails": in.Emails, "addDays": in.AddDays, "addBytes": in.AddBytes,
-			"flow": in.Flow, "limitHwid": in.LimitHwid, "adTag": in.AdTag,
+			"flow": in.Flow, "limitHwid": in.LimitHwid,
 		})
 	})
 
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "get_client_links",
-		Description: "Returns a client's share links (vless://, trojan://...) by email, or the subscription URLs for a sub_id. " +
+		Description: "Returns a client's share links (vless://, hysteria2://...) by email, or the subscription URLs for a sub_id. " +
 			"Pass exactly one; get_client returns a client's subId.",
 		Annotations: readOnly(),
 	}, func(ctx context.Context, _ *sdk.CallToolRequest, in clientLinksInput) (*sdk.CallToolResult, any, error) {

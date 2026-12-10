@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
 )
 
 // UpdateByEmailJSON applies a POST /clients/update body: an omitted key keeps the
@@ -102,9 +102,6 @@ func fillAbsentClientFields(rec *model.ClientRecord, updated *model.Client, limi
 	}
 	if !keys.has("trafficResetDay") {
 		updated.TrafficResetDay = stored.TrafficResetDay
-	}
-	if !keys.has("adTag") {
-		updated.AdTag = stored.AdTag
 	}
 	if !keys.has("reverse") {
 		updated.Reverse = stored.Reverse

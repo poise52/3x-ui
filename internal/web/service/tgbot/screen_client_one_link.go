@@ -7,8 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/util/link"
-
 	"github.com/mymmrac/telego"
 	tu "github.com/mymmrac/telego/telegoutil"
 )
@@ -27,17 +25,7 @@ func linkLabel(shareLink string, index int) string {
 	return fmt.Sprintf("%d. %s", index+1, remark)
 }
 
-// VMess keeps its remark as "ps" inside the base64 JSON; every other scheme
-// carries it as the "#remark" fragment.
 func linkRemark(shareLink string) string {
-	if strings.HasPrefix(shareLink, "vmess://") {
-		parsed, err := link.ParseLink(shareLink)
-		if err != nil {
-			return ""
-		}
-		tag, _ := parsed.Outbound["tag"].(string)
-		return strings.TrimSpace(tag)
-	}
 	hash := strings.LastIndex(shareLink, "#")
 	if hash < 0 || hash+1 >= len(shareLink) {
 		return ""

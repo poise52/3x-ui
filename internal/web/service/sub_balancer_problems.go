@@ -6,9 +6,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
 )
 
 // SubBalancerProblem codes. They are part of the API contract (the panel UI
@@ -32,15 +32,13 @@ const (
 type SubBalancerProblem struct {
 	Code       string `json:"code" example:"unknown_inbound"`
 	InboundIds []int  `json:"inboundIds,omitempty" example:"[7,9]"`
-	Detail     string `json:"detail,omitempty" example:"amneziawg"`
+	Detail     string `json:"detail,omitempty" example:"tuic"`
 }
 
 // jsonIncapableProtocols mirrors the Protocol switch in internal/sub/json_service.go;
 // sub_balancer_problems_parity_test.go fails when the two drift.
 var jsonIncapableProtocols = map[string]struct{}{
-	"amneziawg": {},
-	"tuic":      {},
-	"mtproto":   {},
+	"tuic": {},
 }
 
 // SubBalancerWithProblems embeds the row by value so it marshals flat; Problems is

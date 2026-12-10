@@ -10,8 +10,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/cronspec"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/util/cronspec"
 )
 
 type Msg struct {
@@ -261,7 +261,6 @@ type AllSettingView struct {
 	HasLdapPassword     bool `json:"hasLdapPassword"`
 	HasApiToken         bool `json:"hasApiToken"`
 	HasWarpSecret       bool `json:"hasWarpSecret"`
-	HasNordSecret       bool `json:"hasNordSecret"`
 	HasSmtpPassword     bool `json:"hasSmtpPassword"`
 	HasDiscordBotToken  bool `json:"hasDiscordBotToken"`
 	HasWechatWebhookURL bool `json:"hasWechatWebhookURL"`

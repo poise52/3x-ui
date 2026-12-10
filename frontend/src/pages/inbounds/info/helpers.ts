@@ -2,17 +2,13 @@ import { getMessage } from '@/utils/messageBus';
 import { ColorUtils, ClipboardManager, FileManager } from '@/utils';
 import { Protocols } from '@/schemas/primitives';
 import { coerceInboundJsonField } from '@/models/dbinbound';
-import { canEnableTlsFlow, isSS2022 as isSS2022Helper } from '@/lib/xray/protocol-capabilities';
+import { canEnableTlsFlow } from '@/lib/xray/protocol-capabilities';
 
 import type { ClientSetting, ClientStats, DBInboundLike, InboundInfo } from './types';
 
 const LINK_PROTOCOLS: ReadonlySet<string> = new Set([
-  Protocols.VMESS,
   Protocols.VLESS,
-  Protocols.TROJAN,
-  Protocols.SHADOWSOCKS,
   Protocols.HYSTERIA,
-  Protocols.MTPROTO,
   Protocols.TUIC,
   Protocols.MASQUE,
 ]);
@@ -120,10 +116,6 @@ export function buildInboundInfo(dbInbound: DBInboundLike): InboundInfo {
     isHttpupgrade: network === 'httpupgrade',
     isXHTTP: network === 'xhttp',
     isGrpc: network === 'grpc',
-    isSS2022: isSS2022Helper({
-      protocol: dbInbound.protocol,
-      settings: settings as { method?: string },
-    }),
     isVlessTlsFlow: canEnableTlsFlow({
       protocol: dbInbound.protocol,
       settings: {

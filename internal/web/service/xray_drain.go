@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 )
 
 // GetDrainedXrayTraffic reads the final sample through the normal accounting baseline.

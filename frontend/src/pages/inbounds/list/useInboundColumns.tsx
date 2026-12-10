@@ -25,7 +25,6 @@ import {
   readStreamHints,
   networkLabel,
   networkL4,
-  shadowsocksNetworkLabel,
   tunnelNetworkLabel,
   mixedNetworkLabel,
   formatHostRemarksLabel,
@@ -364,25 +363,12 @@ export function useInboundColumns({
               {record.protocol}
             </Tag>,
           ];
-          if (record.isWireguard || record.isAmneziawg || record.isHysteria || record.isTuic) {
+          if (record.isWireguard || record.isHysteria || record.isTuic) {
             tags.push(
               <Tag key="n" color="green">
                 UDP
               </Tag>,
             );
-          } else if (record.isSS) {
-            const stream = readStreamHints(record.streamSettings);
-            tags.push(
-              <Tag key="n" color="green">
-                {shadowsocksNetworkLabel(record.settings)}
-              </Tag>,
-            );
-            if (stream.isTls)
-              tags.push(
-                <Tag key="tls" color="blue">
-                  TLS
-                </Tag>,
-              );
           } else if (record.isTunnel) {
             tags.push(
               <Tag key="n" color="green">
@@ -395,7 +381,7 @@ export function useInboundColumns({
                 {mixedNetworkLabel(record.settings)}
               </Tag>,
             );
-          } else if (record.isVMess || record.isVLess || record.isTrojan) {
+          } else if (record.isVLess) {
             const stream = readStreamHints(record.streamSettings);
             tags.push(
               <Tag key="n" color="green">

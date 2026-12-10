@@ -13,16 +13,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgkern"
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/mtproto"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/web/service"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 
-	xnet "github.com/xtls/xray-core/common/net"
-	"github.com/xtls/xray-core/infra/conf"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -40,7 +36,6 @@ type onlineUsersSource interface {
 type CheckClientIpJob struct {
 	bannedSeen  map[string]int64
 	onlineUsers onlineUsersSource
-	mtprotoIPs  func() map[string]map[string]int64
 	allowlist   ipLimitAllowlist
 	lastIpPrune int64
 }
@@ -56,24 +51,13 @@ const ipPruneIntervalSeconds = int64(5 * 60)
 func NewCheckClientIpJob() *CheckClientIpJob {
 	return &CheckClientIpJob{
 		onlineUsers: &service.XrayService{},
-		mtprotoIPs:  mtproto.GetManager().ClientIPs,
 	}
 }
 
 func (j *CheckClientIpJob) Run() {
 	j.pruneStaleIpRows()
 	observed, apiMode := j.collectFromOnlineAPI()
-	// Kernel-mode AmneziaWG peers and MTProto clients never reach Xray, so its online
-	// users cannot see them; the kernel interface and the mtg sidecars report their own.
-	sidecarSeen := false
-	for _, ips := range []map[string]map[string]int64{amneziawgkern.GetCollector().ClientIPs(), j.mtprotoIPs()} {
-		if len(ips) == 0 {
-			continue
-		}
-		sidecarSeen = true
-		observed = mergeObservedIPs(observed, ips)
-	}
-	if !apiMode && !sidecarSeen {
+	if !apiMode {
 		// xray is down or predates the online-stats API. There is no access-log
 		// fallback anymore, so there is nothing to do this run.
 		logger.Debug("[LimitIP] online-stats API unavailable this run; skipping")
@@ -699,14 +683,7 @@ func acceptsUnverifiedSources(inbound *model.Inbound) bool {
 	case "kcp", "mkcp":
 		return true
 	}
-	if inbound.Protocol != model.Shadowsocks {
-		return false
-	}
-	var settings struct {
-		Network *conf.NetworkList `json:"network"`
-	}
-	_ = json.Unmarshal([]byte(inbound.Settings), &settings)
-	return xnet.HasNetwork(settings.Network.Build(), xnet.Network_UDP)
+	return false
 }
 
 // writeBanLines emits one line per address; the wording is load-bearing, since
@@ -793,7 +770,7 @@ func (j *CheckClientIpJob) disconnectClientTemporarily(inbound *model.Inbound, c
 	// wireguard stays out: keepAlive marshals as a number, AddUser wants a string.
 	protocol := string(inbound.Protocol)
 	switch protocol {
-	case "vmess", "vless", "trojan", "shadowsocks", "hysteria", "masque":
+	case "vless", "hysteria", "masque":
 		// supported protocols, continue
 	default:
 		logger.Warningf("[LIMIT_IP] Temporary disconnect is not supported for protocol %s on inbound %s", protocol, inbound.Tag)
@@ -805,19 +782,6 @@ func (j *CheckClientIpJob) disconnectClientTemporarily(inbound *model.Inbound, c
 	if reverseClient {
 		logger.Warningf("[LIMIT_IP] Not disconnecting %s: its reverse proxy config does not survive a temporary removal", clientEmail)
 		return
-	}
-
-	// For Shadowsocks, ensure the required "cipher" field is present by
-	// reading it from the inbound settings (e.g., settings["method"]).
-	if string(inbound.Protocol) == "shadowsocks" {
-		var inboundSettings map[string]any
-		if err := json.Unmarshal([]byte(inbound.Settings), &inboundSettings); err != nil {
-			logger.Warningf("[LIMIT_IP] Failed to parse inbound settings for shadowsocks cipher: %v", err)
-		} else {
-			if method, ok := inboundSettings["method"].(string); ok && method != "" {
-				clientConfig["cipher"] = method
-			}
-		}
 	}
 
 	// The core's RemoveUser clears its validator: a session already up keeps

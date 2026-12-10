@@ -65,7 +65,7 @@ export default function PagedInboundInfoModal({
   }
 
   const total = data?.totalPeers ?? 0;
-  const isTunnel = inbound?.isWireguard || inbound?.isAmneziawg;
+  const isTunnel = inbound?.isWireguard;
   const canExport = !allHostsExcluded(props.hosts ?? [], inboundID);
   const peerTools =
     isTunnel && total > 0 ? (

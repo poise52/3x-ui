@@ -26,10 +26,6 @@ export function originalOutboundIndex(rows: OutboundRow[], positionalIndex: numb
 export function outboundAddresses(o: OutboundRow): string[] {
   const settings = o.settings as Record<string, unknown> | undefined;
   switch (true) {
-    case isOutboundProtocol(o, Protocols.VMess): {
-      const serverObj = settings?.vnext as Array<{ address: string; port: number }> | undefined;
-      return serverObj ? serverObj.map((s) => `${s.address}:${s.port}`) : [];
-    }
     case isOutboundProtocol(o, Protocols.VLESS):
     case isOutboundProtocol(o, Protocols.Hysteria):
     case isOutboundProtocol(o, Protocols.Masque): {
@@ -40,9 +36,7 @@ export function outboundAddresses(o: OutboundRow): string[] {
       return addr || port ? [`${addr || ''}:${port || ''}`] : [];
     }
     case isOutboundProtocol(o, Protocols.HTTP):
-    case isOutboundProtocol(o, Protocols.Socks):
-    case isOutboundProtocol(o, Protocols.Shadowsocks):
-    case isOutboundProtocol(o, Protocols.Trojan): {
+    case isOutboundProtocol(o, Protocols.Socks): {
       const serverObj = settings?.servers as Array<{ address: string; port: number }> | undefined;
       return serverObj ? serverObj.map((s) => `${s.address}:${s.port}`) : [];
     }
@@ -53,7 +47,6 @@ export function outboundAddresses(o: OutboundRow): string[] {
       return addr || port ? [`${addr}:${port}`] : [];
     }
     case isOutboundProtocol(o, Protocols.Wireguard):
-    case isOutboundProtocol(o, Protocols.AmneziaWG):
       return ((settings?.peers as Array<{ endpoint?: string }>) || [])
         .map((p) => p.endpoint || '')
         .filter(Boolean);

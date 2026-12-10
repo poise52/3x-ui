@@ -13,13 +13,13 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/random"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/util/random"
+	"github.com/poise52/3x-ui/v3/internal/web/runtime"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 
 	"gorm.io/gorm"
 )
@@ -33,9 +33,6 @@ func propagateMintedRecordCredentials(rec *model.ClientRecord, src model.Client)
 	}
 	if rec.Auth == "" {
 		rec.Auth = src.Auth
-	}
-	if rec.Secret == "" {
-		rec.Secret = src.Secret
 	}
 	rec.PrivateKey, rec.PublicKey = src.PrivateKey, src.PublicKey
 	propagateMintedDeviceCredentials(rec.WireguardDevices, src.WireguardDevices)
@@ -161,7 +158,7 @@ func (s *ClientService) bulkAttachRecords(inboundSvc *InboundService, records []
 			logAttachError(result, "inbound %d: %v", ibId, err)
 			continue
 		}
-		if inbound.Protocol == model.WireGuard || inbound.Protocol == model.AmneziaWG {
+		if inbound.Protocol == model.WireGuard {
 			attachAnyTunnel = true
 		}
 		existingClients, err := inboundSvc.GetClients(inbound)
@@ -274,7 +271,7 @@ func (s *ClientService) bulkAttachBatchedNonTunnel(
 			return loadErr
 		}
 		for _, ib := range inboundsByID {
-			if ib != nil && (ib.NodeID != nil || ib.Protocol == model.WireGuard || ib.Protocol == model.AmneziaWG) {
+			if ib != nil && (ib.NodeID != nil || ib.Protocol == model.WireGuard) {
 				return errFallbackSlowPath
 			}
 		}
@@ -355,9 +352,6 @@ func (s *ClientService) bulkAttachBatchedNonTunnel(
 					continue
 				}
 				ssMethod := ""
-				if ib.Protocol == model.Shadowsocks {
-					ssMethod = idx.topMethod
-				}
 				encodedList := make([][]byte, 0, len(clientsToAdd))
 				spanList := make([]clientSpan, 0, len(clientsToAdd))
 				marshalOK := true
@@ -458,9 +452,6 @@ func (s *ClientService) bulkAttachBatchedNonTunnel(
 				continue
 			}
 			ssMethod := ""
-			if ib.Protocol == model.Shadowsocks {
-				ssMethod = doc.topString("method")
-			}
 			marshalOK := true
 			for _, c := range clientsToAdd {
 				enc, _, mErr := marshalClientWire(c, ssMethod, nowMs)
@@ -543,8 +534,6 @@ func (s *ClientService) bulkAttachBatchedNonTunnel(
 			var out inboundApplyOutcome
 			if !push {
 				out.needRestart = true
-			} else if ap.inbound.Protocol == model.MTProto {
-				inboundSvc.applyLocalMtproto(ap.inbound.Id)
 			} else if ap.inbound.Protocol == model.TUIC {
 				inboundSvc.applyLocalTuic(ap.inbound.Id)
 			} else {
@@ -755,23 +744,23 @@ var bulkFlowAllowed = map[string]struct{}{
 // for every email in the list. Clients whose corresponding field is
 // unlimited (0) are skipped — bulk extend should not accidentally
 // limit an unlimited client. addDays and addBytes may be negative.
-// flow sets the XTLS flow, limitHwid the max registered devices (0 = unlimited)
-// and adTag the MTProto sponsor channel; "none" clears flow or adTag.
+// flow sets the XTLS flow and limitHwid the max registered devices (0 = unlimited);
+// "none" clears flow.
 //
 // Like BulkDelete, the work is grouped by inbound so each inbound's
 // settings JSON is parsed and written exactly once regardless of how
 // many target emails it contains.
-func (s *ClientService) BulkAdjust(inboundSvc *InboundService, emails []string, addDays int, addBytes int64, flow string, limitHwid *int, adTag string) (BulkAdjustResult, bool, error) {
-	return s.bulkAdjust(inboundSvc, emails, nil, addDays, addBytes, flow, limitHwid, adTag)
+func (s *ClientService) BulkAdjust(inboundSvc *InboundService, emails []string, addDays int, addBytes int64, flow string, limitHwid *int) (BulkAdjustResult, bool, error) {
+	return s.bulkAdjust(inboundSvc, emails, nil, addDays, addBytes, flow, limitHwid)
 }
 
-func (s *ClientService) BulkAdjustGroup(inboundSvc *InboundService, scope *GroupBulkScope, addDays int, addBytes int64, flow string, limitHwid *int, adTag string) (BulkAdjustResult, bool, error) {
+func (s *ClientService) BulkAdjustGroup(inboundSvc *InboundService, scope *GroupBulkScope, addDays int, addBytes int64, flow string, limitHwid *int) (BulkAdjustResult, bool, error) {
 	operation := *scope
 	operation.committedAdjustments = make(map[string]bool)
-	return s.bulkAdjust(inboundSvc, scope.emails, &operation, addDays, addBytes, flow, limitHwid, adTag)
+	return s.bulkAdjust(inboundSvc, scope.emails, &operation, addDays, addBytes, flow, limitHwid)
 }
 
-func (s *ClientService) bulkAdjust(inboundSvc *InboundService, emails []string, scope *GroupBulkScope, addDays int, addBytes int64, flow string, limitHwid *int, adTag string) (BulkAdjustResult, bool, error) {
+func (s *ClientService) bulkAdjust(inboundSvc *InboundService, emails []string, scope *GroupBulkScope, addDays int, addBytes int64, flow string, limitHwid *int) (BulkAdjustResult, bool, error) {
 	result := BulkAdjustResult{}
 	if len(emails) == 0 {
 		return result, false, nil
@@ -780,18 +769,13 @@ func (s *ClientService) bulkAdjust(inboundSvc *InboundService, emails []string, 
 	if _, ok := bulkFlowAllowed[flow]; !ok {
 		flow = "" // ignore unknown directives — "" means "leave flow untouched"
 	}
-	adTag = strings.TrimSpace(adTag)
-	if adTag != "" && adTag != bulkFlowClear && !model.ValidMtprotoAdTag(adTag) {
-		return result, false, common.NewError("mtproto client ad tag must be 32 hex characters")
-	}
 	if limitHwid != nil && *limitHwid < 0 {
 		zero := 0
 		limitHwid = &zero
 	}
 	adjustFlow := flow != ""
 	adjustHwid := limitHwid != nil
-	adjustAdTag := adTag != ""
-	if addDays == 0 && addBytes == 0 && !adjustFlow && !adjustHwid && !adjustAdTag {
+	if addDays == 0 && addBytes == 0 && !adjustFlow && !adjustHwid {
 		return result, false, common.NewError("no adjustment specified")
 	}
 
@@ -865,7 +849,7 @@ func (s *ClientService) bulkAdjust(inboundSvc *InboundService, emails []string, 
 				}
 			}
 		}
-		if entry.applyExpiry || entry.applyTotal || adjustFlow || adjustHwid || adjustAdTag {
+		if entry.applyExpiry || entry.applyTotal || adjustFlow || adjustHwid {
 			plan[email] = entry
 		}
 	}
@@ -880,7 +864,7 @@ func (s *ClientService) bulkAdjust(inboundSvc *InboundService, emails []string, 
 	plannedIds := make([]int, 0, len(plan))
 	recordIdToEmail := make(map[int]string, len(plan))
 	for email, entry := range plan {
-		if entry.applyExpiry || entry.applyTotal || adjustFlow || adjustAdTag {
+		if entry.applyExpiry || entry.applyTotal || adjustFlow {
 			plannedIds = append(plannedIds, entry.record.Id)
 			recordIdToEmail[entry.record.Id] = email
 		}
@@ -906,13 +890,11 @@ func (s *ClientService) bulkAdjust(inboundSvc *InboundService, emails []string, 
 	needRestart := false
 	flowHonored := map[string]bool{}
 	flowIneligible := map[string]bool{}
-	adTagHonored := map[string]bool{}
-	adTagIneligible := map[string]bool{}
 	execFailed := map[string]bool{}
 	wasDisabledDepleted := map[string]struct{}{}
 	adjustIds := sortedInboundIds(emailsByInbound)
 	adjustResults, adjustPanics := fanoutClientInboundResults(adjustIds, inboundFanoutConcurrency, func(i int) bulkInboundAdjustResult {
-		return s.bulkAdjustInboundClients(inboundSvc, adjustIds[i], emailsByInbound[adjustIds[i]], plan, scope, flow, adTag)
+		return s.bulkAdjustInboundClients(inboundSvc, adjustIds[i], emailsByInbound[adjustIds[i]], plan, scope, flow)
 	})
 	for i, ibRes := range adjustResults {
 		if adjustPanics[i] != nil {
@@ -937,12 +919,6 @@ func (s *ClientService) bulkAdjust(inboundSvc *InboundService, emails []string, 
 		for email := range ibRes.flowIneligible {
 			flowIneligible[email] = true
 		}
-		for email := range ibRes.adTagHonored {
-			adTagHonored[email] = true
-		}
-		for email := range ibRes.adTagIneligible {
-			adTagIneligible[email] = true
-		}
 		for email, reason := range ibRes.perEmailSkipped {
 			execFailed[email] = true
 			if _, already := skippedReasons[email]; !already {
@@ -964,11 +940,6 @@ func (s *ClientService) bulkAdjust(inboundSvc *InboundService, emails []string, 
 	}
 	for _, email := range disabled {
 		wasDisabledDepleted[email] = struct{}{}
-	}
-
-	wantAdTag := ""
-	if adjustAdTag && adTag != bulkFlowClear {
-		wantAdTag = strings.ToLower(adTag)
 	}
 
 	adjusted := map[string]struct{}{}
@@ -1002,20 +973,11 @@ func (s *ClientService) bulkAdjust(inboundSvc *InboundService, emails []string, 
 				return false, err
 			}
 		}
-		if adjustAdTag && adTagHonored[email] {
-			q := tx.Model(&model.ClientRecord{}).Where("email = ?", email)
-			if scope != nil {
-				q = q.Where("id = ?", entry.record.Id)
-			}
-			if err := q.UpdateColumn("ad_tag", wantAdTag).Error; err != nil {
-				return false, err
-			}
-		}
-		return len(updates) > 0 || flowHonored[email] || adTagHonored[email] || adjustHwid, nil
+		return len(updates) > 0 || flowHonored[email] || adjustHwid, nil
 	}
 	var candidates []string
 	for email := range plan {
-		if !execFailed[email] && (scope == nil || !scope.committedAdjustments[email] || adjustHwid || adTagHonored[email]) {
+		if !execFailed[email] && (scope == nil || !scope.committedAdjustments[email] || adjustHwid) {
 			candidates = append(candidates, email)
 		}
 	}
@@ -1084,15 +1046,6 @@ func (s *ClientService) bulkAdjust(inboundSvc *InboundService, emails []string, 
 		}
 		result.Skipped = append(result.Skipped, BulkAdjustReport{Email: email, Reason: "flow not supported on inbound"})
 	}
-	for email := range adTagIneligible {
-		if adTagHonored[email] {
-			continue
-		}
-		if _, already := skippedReasons[email]; already {
-			continue
-		}
-		result.Skipped = append(result.Skipped, BulkAdjustReport{Email: email, Reason: "adTag not supported on inbound"})
-	}
 
 	if len(wasDisabledDepleted) > 0 {
 		stillDepleted := map[string]struct{}{}
@@ -1145,10 +1098,8 @@ type bulkInboundAdjustResult struct {
 	// that an inbound cannot carry must not suppress the expiry/total write for
 	// the same client (which would diverge the inbound JSON / ClientRecord from
 	// ClientTraffic). It only feeds the final Skipped report.
-	flowIneligible  map[string]bool
-	adTagHonored    map[string]bool
-	adTagIneligible map[string]bool
-	needRestart     bool
+	flowIneligible map[string]bool
+	needRestart    bool
 }
 
 // bulkAdjustInboundClients applies expiry/total deltas to multiple clients
@@ -1164,14 +1115,11 @@ func (s *ClientService) bulkAdjustInboundClients(
 	plan map[string]*bulkAdjustEntry,
 	scope *GroupBulkScope,
 	flow string,
-	adTag string,
 ) bulkInboundAdjustResult {
 	res := bulkInboundAdjustResult{
 		perEmailSkipped: map[string]string{},
 		flowHonored:     map[string]bool{},
 		flowIneligible:  map[string]bool{},
-		adTagHonored:    map[string]bool{},
-		adTagIneligible: map[string]bool{},
 	}
 
 	mutation := beginInboundClientMutation(inboundId)
@@ -1213,16 +1161,10 @@ func (s *ClientService) bulkAdjustInboundClients(
 		(!oldInbound.DisableFlow &&
 			inboundCanEnableTlsFlow(string(oldInbound.Protocol), oldInbound.StreamSettings, oldInbound.Settings))
 
-	wantAdTag := ""
-	if adTag != "" && adTag != bulkFlowClear {
-		wantAdTag = strings.ToLower(adTag)
-	}
-
 	interfaceClients, _ := settings["clients"].([]any)
 	foundEmails := map[string]bool{}
 	changedEntries := make([]any, 0, len(wantedEmails))
 	flowChanged := false
-	adTagChanged := false
 	hasInboundChanges := false
 	nowMs := time.Now().Unix() * 1000
 	for i, client := range interfaceClients {
@@ -1260,18 +1202,6 @@ func (s *ClientService) bulkAdjustInboundClients(
 				// Record separately so this never suppresses the expiry/total
 				// write for the same client (see flowIneligible doc).
 				res.flowIneligible[targetEmail] = true
-			}
-		}
-		if adTag != "" {
-			if oldInbound.Protocol == model.MTProto {
-				if cur, _ := c["adTag"].(string); cur != wantAdTag {
-					c["adTag"] = wantAdTag
-					adTagChanged = true
-				}
-				res.adTagHonored[targetEmail] = true
-				clientChanged = true
-			} else {
-				res.adTagIneligible[targetEmail] = true
 			}
 		}
 		if clientChanged {
@@ -1373,7 +1303,7 @@ func (s *ClientService) bulkAdjustInboundClients(
 		}
 		for email := range foundEmails {
 			entry := plan[email]
-			if entry.applyExpiry || entry.applyTotal || res.flowHonored[email] || res.adTagHonored[email] {
+			if entry.applyExpiry || entry.applyTotal || res.flowHonored[email] {
 				scope.committedAdjustments[email] = true
 			}
 		}
@@ -1389,9 +1319,6 @@ func (s *ClientService) bulkAdjustInboundClients(
 		}
 	} else {
 		res.disabledDepleted = previouslyDepleted
-		if adTagChanged && oldInbound.Protocol == model.MTProto && oldInbound.NodeID == nil {
-			inboundSvc.applyLocalMtproto(oldInbound.Id)
-		}
 		if oldInbound.NodeID != nil && !flowChanged && len(foundEmails) <= nodeBulkPushThreshold {
 			rt, push, _, perr := inboundSvc.nodePushPlan(oldInbound)
 			if perr != nil {
@@ -1406,9 +1333,6 @@ func (s *ClientService) bulkAdjustInboundClients(
 						}
 						if entry.applyTotal {
 							updated.TotalGB = entry.newTotal
-						}
-						if adTag != "" && oldInbound.Protocol == model.MTProto {
-							updated.AdTag = wantAdTag
 						}
 						updated.UpdatedAt = nowMs
 						if !batch.acknowledge(rt.UpdateUser(ctx, oldInbound, email, updated)) {
@@ -1696,9 +1620,6 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 					if txClients[idx].Auth == "" {
 						txClients[idx].Auth = rec.Auth
 					}
-					if txClients[idx].Secret == "" {
-						txClients[idx].Secret = rec.Secret
-					}
 				}
 				if owners, ok := existingSubOwners[txClients[idx].SubID]; ok {
 					if _, sameOwner := owners[le]; !sameOwner || len(owners) > 1 {
@@ -1726,8 +1647,6 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 			}
 
 			nowMs := time.Now().UnixMilli()
-			var nilPortCtx portConflictContext
-			hasNilPortCtx := false
 
 			docCache := make(map[int]*rawSettingsDoc)
 			existingInDocCache := make(map[int]map[string]struct{})
@@ -1748,7 +1667,7 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 					return nil, nil, dErr
 				}
 				existingInDoc := make(map[string]struct{}, len(doc.rawClients))
-				isTunnel := ib.Protocol == model.WireGuard || ib.Protocol == model.AmneziaWG
+				isTunnel := ib.Protocol == model.WireGuard
 				if isTunnel {
 					existingClients, gcErr := inboundSvc.GetClients(ib)
 					if gcErr != nil {
@@ -1809,7 +1728,7 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 						clientOK = false
 						break
 					}
-					isTunnel := ib.Protocol == model.WireGuard || ib.Protocol == model.AmneziaWG
+					isTunnel := ib.Protocol == model.WireGuard
 					fIdx := idxByID[ibId]
 
 					clientForInbound := candidate
@@ -1841,9 +1760,6 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 							break
 						}
 						ssMethod := ""
-						if ib.Protocol == model.Shadowsocks {
-							ssMethod = fIdx.topMethod
-						}
 						enc, sp, mErr := marshalClientWire(c, ssMethod, nowMs)
 						if mErr != nil {
 							failClient(mErr)
@@ -1878,8 +1794,6 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 					c.WireguardDevices = model.CloneWireguardDevices(c.WireguardDevices)
 					if ips, hasIPs := clientForInbound.AllowedIPsByInbound[ibId]; hasIPs {
 						c.AllowedIPs = ips
-					} else if !addressesFitAmneziaWGInbound(c.AllowedIPs, ib) {
-						c.AllowedIPs = nil
 					}
 					if err := validateTuicClientEmails(ib.Protocol, []model.Client{c}); err != nil {
 						failClient(err)
@@ -1944,12 +1858,6 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 								clientOK = false
 								break
 							}
-						} else {
-							if dErr := defaultAmneziaWGClients(ib.Settings, existingClients, []model.Client{finalClient}, interfaceClients, crossUsed); dErr != nil {
-								failClient(dErr)
-								clientOK = false
-								break
-							}
 						}
 						stamped, sErr := settingsEntriesToClients(interfaceClients)
 						if sErr != nil {
@@ -1972,28 +1880,6 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 						failClient(err)
 						clientOK = false
 						break
-					}
-					if err := validateAmneziaWGClientWrite(ib, []model.Client{finalClient}, ""); err != nil {
-						failClient(err)
-						clientOK = false
-						break
-					}
-					if ib.Protocol == model.AmneziaWG {
-						if !hasNilPortCtx {
-							var pErr error
-							nilPortCtx, pErr = inboundSvc.loadPortConflictContext(tx, nil)
-							if pErr != nil {
-								failClient(pErr)
-								clientOK = false
-								break
-							}
-							hasNilPortCtx = true
-						}
-						if hit := inboundSvc.checkForwardedPortsConflict(nilPortCtx, finalClient.ForwardedPortsSpec()); hit != "" {
-							failClient(common.NewError("amneziawg: forwardedPorts collides with", hit))
-							clientOK = false
-							break
-						}
 					}
 
 					staged = append(staged, stagedInboundItem{
@@ -2023,7 +1909,7 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 							existingInDocCache[st.ibId][le] = struct{}{}
 						}
 						ib := inboundsByID[st.ibId]
-						if ib.Protocol == model.WireGuard || ib.Protocol == model.AmneziaWG {
+						if ib.Protocol == model.WireGuard {
 							tunnelClientsCache[st.ibId] = append(tunnelClientsCache[st.ibId], st.client)
 							name := ib.Remark
 							if name == "" {
@@ -2054,13 +1940,10 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 				}
 				writtenInbounds[ibId] = struct{}{}
 
-				isTunnel := ib.Protocol == model.WireGuard || ib.Protocol == model.AmneziaWG
+				isTunnel := ib.Protocol == model.WireGuard
 				fIdx := idxByID[ibId]
 				if !isTunnel && fIdx != nil && fIdx.canSplice() {
 					ssMethod := ""
-					if ib.Protocol == model.Shadowsocks {
-						ssMethod = fIdx.topMethod
-					}
 					newSettings, newIdx := fIdx.spliceAppend(spliceEncodedByIb[ibId], spliceSpansByIb[ibId])
 					prevSettings := ib.Settings
 					ibCopy := *ib
@@ -2100,10 +1983,6 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 				doc := docCache[ibId]
 				wireMaps := wireMapsByIb[ibId]
 				ssMethod := ""
-				if ib.Protocol == model.Shadowsocks {
-					ssMethod = doc.topString("method")
-					applyShadowsocksMethodToClientMaps(wireMaps, ssMethod)
-				}
 				if err := doc.appendMaps(wireMaps); err != nil {
 					return err
 				}
@@ -2235,10 +2114,6 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 						return out
 					}
 					switch wp.inbound.Protocol {
-					case model.MTProto:
-						inboundSvc.applyLocalMtproto(wp.inbound.Id)
-					case model.AmneziaWG:
-						inboundSvc.applyLocalAmneziaWG(wp.inbound.Id)
 					case model.TUIC:
 						inboundSvc.applyLocalTuic(wp.inbound.Id)
 					default:
@@ -2362,9 +2237,6 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 			if prep[idx].client.Auth == "" {
 				prep[idx].client.Auth = rec.Auth
 			}
-			if prep[idx].client.Secret == "" {
-				prep[idx].client.Secret = rec.Secret
-			}
 		}
 		if owner, ok := existingSubOwner[prep[idx].client.SubID]; ok && owner != le {
 			failed[idx] = true
@@ -2382,7 +2254,7 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 				ok = false
 				break
 			}
-			if ib.Protocol == model.WireGuard || ib.Protocol == model.AmneziaWG {
+			if ib.Protocol == model.WireGuard {
 				createAnyTunnel = true
 			}
 			c := prep[idx].client
@@ -2732,9 +2604,6 @@ func (s *ClientService) bulkSetEnableBatchedLocal(
 
 			idx := idxMap[ibId]
 			if idx != nil && idx.canSplice() {
-				if oldInbound.Protocol == model.Shadowsocks {
-					cipher = idx.topMethod
-				}
 				seenInIb := make(map[string]struct{}, len(ibEmails))
 				replacements := make([]clientReplacement, 0, len(ibEmails))
 				for _, email := range ibEmails {
@@ -2819,9 +2688,6 @@ func (s *ClientService) bulkSetEnableBatchedLocal(
 				wanted := make(map[string]struct{}, len(ibEmails))
 				for _, email := range ibEmails {
 					wanted[email] = struct{}{}
-				}
-				if oldInbound.Protocol == model.Shadowsocks {
-					cipher = doc.topString("method")
 				}
 
 				found := make(map[string]bool, len(wanted))
@@ -2959,10 +2825,6 @@ func (s *ClientService) bulkSetEnableBatchedLocal(
 				return out
 			}
 			switch ep.inbound.Protocol {
-			case model.MTProto:
-				inboundSvc.applyLocalMtproto(ep.inbound.Id)
-			case model.AmneziaWG:
-				inboundSvc.applyLocalAmneziaWG(ep.inbound.Id)
 			case model.TUIC:
 				inboundSvc.applyLocalTuic(ep.inbound.Id)
 			default:
@@ -3030,12 +2892,7 @@ type bulkSetEnableInboundResult struct {
 
 func applyBulkSidecar(inboundSvc *InboundService, inboundId int, protocol model.Protocol) {
 	defer lockInbound(inboundId).Unlock()
-	switch protocol {
-	case model.MTProto:
-		inboundSvc.applyLocalMtproto(inboundId)
-	case model.AmneziaWG:
-		inboundSvc.applyLocalAmneziaWG(inboundId)
-	case model.TUIC:
+	if protocol == model.TUIC {
 		inboundSvc.applyLocalTuic(inboundId)
 	}
 }
@@ -3069,9 +2926,6 @@ func (s *ClientService) bulkSetEnableInboundClients(inboundSvc *InboundService, 
 	}
 
 	cipher := ""
-	if oldInbound.Protocol == model.Shadowsocks {
-		cipher, _ = settings["method"].(string)
-	}
 
 	type changedClient struct {
 		email     string

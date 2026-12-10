@@ -12,14 +12,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgkern"
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/inboundmove"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/snapshotdiag"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/inboundmove"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/web/runtime"
+	"github.com/poise52/3x-ui/v3/internal/web/snapshotdiag"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -2128,29 +2127,11 @@ func (*InboundService) FailNodeOnlinePoll(poll xray.NodeOnlinePoll, reason strin
 }
 
 func (s *InboundService) GetOnlineClients() []string {
-	// Kernel-mode AmneziaWG peers are invisible to Xray's online-users set;
-	// their handshakes are the equivalent signal, unioned in once here.
-	kernelOnline := amneziawgkern.GetCollector().OnlineEmails(time.Now())
-
 	process := currentXrayProcess()
 	if process == nil {
-		return kernelOnline
+		return nil
 	}
-	xrayOnline := process.GetOnlineClients()
-	if len(kernelOnline) == 0 {
-		return xrayOnline
-	}
-
-	seen := make(map[string]struct{}, len(xrayOnline)+len(kernelOnline))
-	out := make([]string, 0, len(xrayOnline)+len(kernelOnline))
-	for _, email := range append(append([]string{}, xrayOnline...), kernelOnline...) {
-		if _, dup := seen[email]; dup {
-			continue
-		}
-		seen[email] = struct{}{}
-		out = append(out, email)
-	}
-	return out
+	return process.GetOnlineClients()
 }
 
 // GetOnlineClientsByGuid returns online emails keyed by the panelGuid of the

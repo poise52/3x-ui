@@ -12,13 +12,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/json_util"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/maskcompat"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/random"
-	wgutil "github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/util/json_util"
+	"github.com/poise52/3x-ui/v3/internal/util/maskcompat"
+	"github.com/poise52/3x-ui/v3/internal/util/random"
+	wgutil "github.com/poise52/3x-ui/v3/internal/util/wireguard"
 )
 
 //go:embed default.json
@@ -818,8 +818,6 @@ func (s *SubJsonService) getConfig(subReq *SubService, inbound *model.Inbound, c
 		var newOutbounds []json_util.RawMessage
 
 		switch inbound.Protocol {
-		case "vmess":
-			newOutbounds = append(newOutbounds, s.genVnext(inbound, streamSettings, client, jsonMux(mux, hostMux)))
 		case "vless":
 			vc := client
 			vc.ID = applyVlessRoute(client.ID, hostVlessRoute(extPrxy))
@@ -831,8 +829,6 @@ func (s *SubJsonService) getConfig(subReq *SubService, inbound *model.Inbound, c
 				vc.Flow = ""
 			}
 			newOutbounds = append(newOutbounds, s.genVless(subReq, inbound, streamSettings, vc, jsonMux(mux, hostMux)))
-		case "trojan", "shadowsocks":
-			newOutbounds = append(newOutbounds, s.genServer(subReq, inbound, streamSettings, client, jsonMux(mux, hostMux)))
 		case "hysteria":
 			newOutbounds = append(newOutbounds, s.genHy(subReq, inbound, newStream, client, jsonMux(mux, hostMux)))
 		case "masque":
@@ -843,7 +839,7 @@ func (s *SubJsonService) getConfig(subReq *SubService, inbound *model.Inbound, c
 				continue
 			}
 			newOutbounds = append(newOutbounds, wgOutbound)
-		case "amneziawg", "tuic":
+		case "tuic":
 			continue
 		}
 
@@ -1022,29 +1018,6 @@ func jsonMux(global, override string) string {
 	return global
 }
 
-func (s *SubJsonService) genVnext(inbound *model.Inbound, streamSettings json_util.RawMessage, client model.Client, mux string) json_util.RawMessage {
-	outbound := Outbound{
-		Protocol: string(inbound.Protocol),
-		Tag:      "proxy",
-	}
-	if mux != "" {
-		outbound.Mux = json_util.RawMessage(mux)
-	}
-	outbound.StreamSettings = streamSettings
-
-	security := normalizeVmessSecurity(client.Security)
-	outbound.Settings = map[string]any{
-		"address":  inbound.Listen,
-		"port":     inbound.Port,
-		"id":       client.ID,
-		"security": security,
-		"level":    8,
-	}
-
-	result, _ := json.MarshalIndent(outbound, "", "  ")
-	return result
-}
-
 func (s *SubJsonService) genVless(subReq *SubService, inbound *model.Inbound, streamSettings json_util.RawMessage, client model.Client, mux string) json_util.RawMessage {
 	outbound := Outbound{
 		Protocol: string(inbound.Protocol),
@@ -1087,58 +1060,6 @@ func muxWithoutTCP(mux string) json_util.RawMessage {
 		return nil
 	}
 	return json_util.RawMessage(out)
-}
-
-func (s *SubJsonService) genServer(subReq *SubService, inbound *model.Inbound, streamSettings json_util.RawMessage, client model.Client, mux string) json_util.RawMessage {
-	outbound := Outbound{}
-
-	serverData := make([]ServerSetting, 1)
-	serverData[0] = ServerSetting{
-		Address:  inbound.Listen,
-		Port:     inbound.Port,
-		Level:    8,
-		Password: client.Password,
-	}
-
-	if inbound.Protocol == model.Shadowsocks {
-		inboundSettings := subReq.linkSettings(inbound)
-		method, _ := inboundSettings["method"].(string)
-		serverData[0].Method = method
-
-		// server password in multi-user 2022 protocols
-		if strings.HasPrefix(method, "2022") {
-			if serverPassword, ok := inboundSettings["password"].(string); ok {
-				serverData[0].Password = fmt.Sprintf("%s:%s", serverPassword, client.Password)
-			}
-		}
-	}
-
-	outbound.Protocol = string(inbound.Protocol)
-	outbound.Tag = "proxy"
-	if mux != "" {
-		outbound.Mux = json_util.RawMessage(mux)
-	}
-	outbound.StreamSettings = streamSettings
-
-	// Wrap the endpoint in a "servers" array (the standard Xray schema for
-	// Shadowsocks/Trojan outbounds). The flat top-level form only parses on very
-	// recent xray-core; older bundled cores (e.g. in v2rayN) reject it, so SS
-	// links fail to connect. See genVnext/genVless for the VMess/VLESS shape.
-	server := map[string]any{
-		"address":  serverData[0].Address,
-		"port":     serverData[0].Port,
-		"password": serverData[0].Password,
-		"level":    8,
-	}
-	if inbound.Protocol == model.Shadowsocks {
-		server["method"] = serverData[0].Method
-	}
-	outbound.Settings = map[string]any{
-		"servers": []any{server},
-	}
-
-	result, _ := json.MarshalIndent(outbound, "", "  ")
-	return result
 }
 
 func (s *SubJsonService) genHy(subReq *SubService, inbound *model.Inbound, newStream map[string]any, client model.Client, mux string) json_util.RawMessage {

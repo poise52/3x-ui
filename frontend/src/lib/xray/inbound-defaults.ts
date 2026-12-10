@@ -1,25 +1,14 @@
 import { RandomUtil, Wireguard } from '@/utils';
-import { generateAwgObfuscation } from '@/lib/xray/amneziawg-obfuscation';
 
-import type { AmneziawgInboundSettings } from '@/schemas/protocols/inbound/amneziawg';
-import type { HttpInboundSettings } from '@/schemas/protocols/inbound/http';
 import type { HysteriaClient, HysteriaInboundSettings } from '@/schemas/protocols/inbound/hysteria';
 import {
   MASQUE_DEFAULT_ADDRESS_POOL,
   type MasqueInboundSettings,
 } from '@/schemas/protocols/inbound/masque';
 import type { MixedInboundSettings } from '@/schemas/protocols/inbound/mixed';
-import type { MtprotoClient, MtprotoInboundSettings } from '@/schemas/protocols/inbound/mtproto';
-import type {
-  ShadowsocksClient,
-  ShadowsocksInboundSettings,
-} from '@/schemas/protocols/inbound/shadowsocks';
-import type { TrojanClient, TrojanInboundSettings } from '@/schemas/protocols/inbound/trojan';
 import type { TuicClient, TuicInboundSettings } from '@/schemas/protocols/inbound/tuic';
-import type { TunInboundSettings } from '@/schemas/protocols/inbound/tun';
 import type { TunnelInboundSettings } from '@/schemas/protocols/inbound/tunnel';
 import type { VlessClient, VlessInboundSettings } from '@/schemas/protocols/inbound/vless';
-import type { VmessClient, VmessInboundSettings } from '@/schemas/protocols/inbound/vmess';
 import type { WireguardInboundSettings } from '@/schemas/protocols/inbound/wireguard';
 
 // Plain-object factories for protocol clients. Each returns a Zod-parsable
@@ -82,55 +71,6 @@ export function createDefaultVlessClient(seed: VlessClientSeed = {}): VlessClien
   };
 }
 
-export interface VmessClientSeed extends ClientBaseSeed {
-  id?: string;
-  security?: VmessClient['security'];
-}
-
-export function createDefaultVmessClient(seed: VmessClientSeed = {}): VmessClient {
-  return {
-    id: seed.id ?? RandomUtil.randomUUID(),
-    security: seed.security ?? 'auto',
-    alterId: 0,
-    ...clientBase(seed),
-  };
-}
-
-export interface TrojanClientSeed extends ClientBaseSeed {
-  password?: string;
-}
-
-export function createDefaultTrojanClient(seed: TrojanClientSeed = {}): TrojanClient {
-  return {
-    password: seed.password ?? RandomUtil.randomSeq(10),
-    ...clientBase(seed),
-  };
-}
-
-export interface ShadowsocksClientSeed extends ClientBaseSeed {
-  method?: string;
-  password?: string;
-  ssMethod?: string;
-}
-
-// Shadowsocks clients ship with an empty `method` on single-user inbounds
-// (the parent inbound's method is authoritative); only 2022-blake3 multi-
-// user inbounds use the per-client method. Callers pass `ssMethod` to seed
-// a method-specific password length when creating a multi-user client.
-export function createDefaultShadowsocksClient(
-  seed: ShadowsocksClientSeed = {},
-): ShadowsocksClient {
-  const method = seed.method ?? '';
-  const password =
-    seed.password ??
-    RandomUtil.randomShadowsocksPassword(seed.ssMethod ?? '2022-blake3-aes-256-gcm');
-  return {
-    method,
-    password,
-    ...clientBase(seed),
-  };
-}
-
 export interface HysteriaClientSeed extends ClientBaseSeed {
   auth?: string;
 }
@@ -172,34 +112,6 @@ export function createDefaultVlessInboundSettings(): VlessInboundSettings {
   };
 }
 
-export function createDefaultVmessInboundSettings(): VmessInboundSettings {
-  return { clients: [] };
-}
-
-export function createDefaultTrojanInboundSettings(): TrojanInboundSettings {
-  return { clients: [], fallbacks: [] };
-}
-
-export interface ShadowsocksInboundSeed {
-  method?: ShadowsocksInboundSettings['method'];
-  password?: string;
-  network?: ShadowsocksInboundSettings['network'];
-  ivCheck?: boolean;
-}
-
-export function createDefaultShadowsocksInboundSettings(
-  seed: ShadowsocksInboundSeed = {},
-): ShadowsocksInboundSettings {
-  const method = seed.method ?? '2022-blake3-aes-256-gcm';
-  return {
-    method,
-    password: seed.password ?? RandomUtil.randomShadowsocksPassword(method),
-    network: seed.network ?? 'tcp,udp',
-    clients: [],
-    ivCheck: seed.ivCheck ?? false,
-  };
-}
-
 // Hysteria v1 defaults still emit `version: 2` to match the legacy panel
 // constructor — the field discriminates v1 vs v2 inside the same settings
 // shape. Callers that explicitly want v1 pass `{ version: 1 }`.
@@ -216,13 +128,6 @@ export function createDefaultHysteriaInboundSettings(
   };
 }
 
-export function createDefaultHttpInboundSettings(): HttpInboundSettings {
-  return {
-    accounts: [{ user: RandomUtil.randomLowerAndNum(8), pass: RandomUtil.randomLowerAndNum(12) }],
-    allowTransparent: false,
-  };
-}
-
 export function createDefaultMixedInboundSettings(): MixedInboundSettings {
   return {
     auth: 'password',
@@ -232,53 +137,11 @@ export function createDefaultMixedInboundSettings(): MixedInboundSettings {
   };
 }
 
-function domainToHex(domain: string): string {
-  return Array.from(new TextEncoder().encode(domain))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-// generateMtprotoSecret builds an "ee" FakeTLS secret: the marker, 16 random
-// bytes (32 hex chars), then the domain encoded as hex. Mirrors the Go
-// model.GenerateFakeTLSSecret; the backend re-derives it on save so this is
-// only for immediate display in the form.
-export function generateMtprotoSecret(domain: string): string {
-  return `ee${RandomUtil.randomSeq(32, { type: 'hex' })}${domainToHex(domain)}`;
-}
-
-export function createDefaultMtprotoInboundSettings(): MtprotoInboundSettings {
-  return {
-    fakeTlsDomain: 'www.cloudflare.com',
-    clients: [],
-  };
-}
-
-// createDefaultMtprotoClient seeds a new MTProto client with a fresh FakeTLS
-// secret fronting the given domain. Mirrors the WireGuard client default: the
-// backend re-derives the secret on save, so this is only for immediate display.
-export function createDefaultMtprotoClient(domain: string): Partial<MtprotoClient> {
-  return {
-    secret: generateMtprotoSecret(domain || 'www.cloudflare.com'),
-  };
-}
-
 export function createDefaultTunnelInboundSettings(): TunnelInboundSettings {
   return {
     portMap: {},
     allowedNetwork: 'tcp,udp',
     followRedirect: false,
-  };
-}
-
-export function createDefaultTunInboundSettings(): TunInboundSettings {
-  return {
-    name: 'xray0',
-    mtu: 1500,
-    gateway: [],
-    dns: [],
-    userLevel: 0,
-    autoSystemRoutingTable: [],
-    autoOutboundsInterface: 'auto',
   };
 }
 
@@ -314,35 +177,6 @@ export function createDefaultWireguardInboundSettings(
   };
 }
 
-// AmneziaWG is multi-client, like WireGuard, and uses the same Curve25519
-// keypair format — Wireguard.generateKeypair() works unchanged. Unlike
-// WireGuard's Xray-native inbound, the server's publicKey is a real
-// persisted field here (the Go backend reads it directly rather than
-// re-deriving it), so it's seeded alongside privateKey. The obfuscation
-// parameters are randomized per inbound (a static default would give every
-// install the same DPI fingerprint), mirroring the Go backend's
-// internal/amneziawg.GenerateObfuscation31.
-export function createDefaultAmneziawgInboundSettings(): AmneziawgInboundSettings {
-  const kp = Wireguard.generateKeypair();
-  return {
-    server: {
-      privateKey: kp.privateKey,
-      publicKey: kp.publicKey,
-      subnetIp: '10.8.1.0',
-      subnetCidr: 24,
-      primaryDns: '8.8.8.8',
-      secondaryDns: '8.8.4.4',
-      externalInterface: '',
-      kernelMode: false,
-      ipv6Enabled: false,
-      ipv6Subnet: '',
-      ipv6ExternalInterface: '',
-      ...generateAwgObfuscation(),
-    },
-    clients: [],
-  };
-}
-
 export function createDefaultMasqueInboundSettings(): MasqueInboundSettings {
   return { clients: [], address: [...MASQUE_DEFAULT_ADDRESS_POOL] };
 }
@@ -373,17 +207,10 @@ export function createDefaultTuicInboundSettings(): TuicInboundSettings {
 // `getSettings(p)` + `.toJson()`.
 export type AnyInboundSettings =
   | VlessInboundSettings
-  | VmessInboundSettings
-  | TrojanInboundSettings
-  | ShadowsocksInboundSettings
   | HysteriaInboundSettings
-  | HttpInboundSettings
   | MixedInboundSettings
-  | TunInboundSettings
   | TunnelInboundSettings
   | WireguardInboundSettings
-  | MtprotoInboundSettings
-  | AmneziawgInboundSettings
   | TuicInboundSettings
   | MasqueInboundSettings;
 
@@ -391,28 +218,14 @@ export function createDefaultInboundSettings(protocol: string): AnyInboundSettin
   switch (protocol) {
     case 'vless':
       return createDefaultVlessInboundSettings();
-    case 'vmess':
-      return createDefaultVmessInboundSettings();
-    case 'trojan':
-      return createDefaultTrojanInboundSettings();
-    case 'shadowsocks':
-      return createDefaultShadowsocksInboundSettings();
     case 'hysteria':
       return createDefaultHysteriaInboundSettings();
-    case 'http':
-      return createDefaultHttpInboundSettings();
     case 'mixed':
       return createDefaultMixedInboundSettings();
     case 'tunnel':
       return createDefaultTunnelInboundSettings();
-    case 'tun':
-      return createDefaultTunInboundSettings();
     case 'wireguard':
       return createDefaultWireguardInboundSettings();
-    case 'mtproto':
-      return createDefaultMtprotoInboundSettings();
-    case 'amneziawg':
-      return createDefaultAmneziawgInboundSettings();
     case 'tuic':
       return createDefaultTuicInboundSettings();
     case 'masque':

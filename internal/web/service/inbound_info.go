@@ -10,9 +10,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 )
 
 const inboundPeerPageSize = 50
@@ -51,7 +51,7 @@ func readInboundInfoSnapshot(ctx context.Context, db *gorm.DB, userID, id int) (
 	snap.fields = fields
 	snap.inbound.Settings = ""
 	snap.source = "clients"
-	snap.tunnel = snap.inbound.Protocol == model.WireGuard || snap.inbound.Protocol == model.AmneziaWG
+	snap.tunnel = snap.inbound.Protocol == model.WireGuard
 	if snap.inbound.Protocol == model.WireGuard && collections["clients"].size == 0 {
 		snap.source = "peers"
 	}

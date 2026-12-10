@@ -423,7 +423,6 @@ export function useClients(options: UseClientsOptions = {}) {
         addBytes: number;
         flow?: string;
         limitHwid?: number | null;
-        adTag?: string;
         externalLinks?: ExternalLinkInput[];
       },
     ): Promise<Msg<BulkAdjustResult>> => {
@@ -604,7 +603,6 @@ export function useClients(options: UseClientsOptions = {}) {
       addBytes: number,
       flow = '',
       limitHwid?: number | null,
-      adTag?: string,
       externalLinks?: ExternalLinkInput[],
     ) => {
       if (Array.isArray(scope) && scope.length === 0) return Promise.resolve(null);
@@ -614,7 +612,6 @@ export function useClients(options: UseClientsOptions = {}) {
         addBytes,
         flow,
         limitHwid,
-        adTag,
         externalLinks,
       });
     },

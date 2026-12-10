@@ -14,13 +14,7 @@ function inboundTransports(
   streamSettings: Record<string, unknown> | undefined,
   settings: Record<string, unknown> | undefined,
 ): TransportBits {
-  if (
-    protocol === 'hysteria' ||
-    protocol === 'wireguard' ||
-    protocol === 'amneziawg' ||
-    protocol === 'tuic'
-  )
-    return UDP;
+  if (protocol === 'hysteria' || protocol === 'wireguard' || protocol === 'tuic') return UDP;
   if (protocol === 'masque') return masqueTransports(streamSettings);
 
   let bits: TransportBits = 0;
@@ -29,9 +23,8 @@ function inboundTransports(
   else bits |= TCP;
 
   if (settings) {
-    if (protocol === 'shadowsocks' || protocol === 'tunnel') {
-      const key = protocol === 'tunnel' ? 'allowedNetwork' : 'network';
-      const n = asString(settings[key]);
+    if (protocol === 'tunnel') {
+      const n = asString(settings.allowedNetwork);
       if (n !== '') {
         bits = 0;
         for (const part of n.split(',')) {

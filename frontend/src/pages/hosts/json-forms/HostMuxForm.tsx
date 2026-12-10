@@ -34,7 +34,7 @@ export default function HostMuxForm({
       }
       /* protocol/network are fixed only to satisfy MuxForm's isMuxAllowed gate;
          a host's mux override is protocol-agnostic and should always be editable. */
-      render={() => <MuxForm protocol="vmess" network="tcp" />}
+      render={() => <MuxForm protocol="vless" network="tcp" />}
     />
   );
 }

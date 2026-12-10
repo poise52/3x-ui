@@ -9,15 +9,10 @@ export interface StreamHints {
 }
 
 export type ProtocolFlags = {
-  isVMess?: boolean;
   isVLess?: boolean;
-  isTrojan?: boolean;
-  isSS?: boolean;
   isHysteria?: boolean;
   isMixed?: boolean;
-  isHTTP?: boolean;
   isWireguard?: boolean;
-  isAmneziawg?: boolean;
   isTuic?: boolean;
   isTunnel?: boolean;
 };

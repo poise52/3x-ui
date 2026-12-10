@@ -11,7 +11,6 @@ import {
   readStreamHints,
   networkLabel,
   networkL4,
-  shadowsocksNetworkLabel,
   tunnelNetworkLabel,
   mixedNetworkLabel,
 } from './helpers';
@@ -71,19 +70,9 @@ export default function InboundStatsModal({
             <span className="stat-label">{t('pages.inbounds.protocol')}</span>
             <Tag color="purple">{record.protocol}</Tag>
             {(record.isWireguard || record.isHysteria) && <Tag color="green">UDP</Tag>}
-            {record.isSS &&
-              (() => {
-                const stream = readStreamHints(record.streamSettings);
-                return (
-                  <>
-                    <Tag color="green">{shadowsocksNetworkLabel(record.settings)}</Tag>
-                    {stream.isTls && <Tag color="blue">TLS</Tag>}
-                  </>
-                );
-              })()}
             {record.isTunnel && <Tag color="green">{tunnelNetworkLabel(record.settings)}</Tag>}
             {record.isMixed && <Tag color="green">{mixedNetworkLabel(record.settings)}</Tag>}
-            {(record.isVMess || record.isVLess || record.isTrojan) &&
+            {record.isVLess &&
               (() => {
                 const stream = readStreamHints(record.streamSettings);
                 const l4 = networkL4(stream.network);

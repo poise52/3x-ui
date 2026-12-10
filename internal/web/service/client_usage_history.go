@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 
 	"gorm.io/gorm"
 )
@@ -286,9 +286,6 @@ func diffClientChanges(oldRec, newRec *model.ClientRecord, source string) []mode
 	}
 	if oldRec.LimitHwid != newRec.LimitHwid {
 		add("limitHwid", fmt.Sprint(oldRec.LimitHwid), fmt.Sprint(newRec.LimitHwid))
-	}
-	if oldRec.AdTag != newRec.AdTag {
-		add("adTag", oldRec.AdTag, newRec.AdTag)
 	}
 	if oldRec.Group != newRec.Group {
 		add("group", oldRec.Group, newRec.Group)

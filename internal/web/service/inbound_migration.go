@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
@@ -141,7 +141,7 @@ func (s *InboundService) migrationRequirements(tx *gorm.DB) (err error) {
 
 	// Fix inbounds based problems
 	var inbounds []*model.Inbound
-	err = tx.Model(model.Inbound{}).Where("protocol IN (?)", []string{"vmess", "vless", "trojan", "shadowsocks", "hysteria"}).Find(&inbounds).Error
+	err = tx.Model(model.Inbound{}).Where("protocol IN (?)", []string{"vless", "hysteria"}).Find(&inbounds).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return
 	}
@@ -253,13 +253,13 @@ func (s *InboundService) migrationRequirements(tx *gorm.DB) (err error) {
 	}
 	externalProxyQuery := `select id, port, stream_settings
 	from inbounds
-	WHERE protocol in ('vmess','vless','trojan')
+	WHERE protocol in ('vless')
 	  AND json_extract(stream_settings, '$.security') = 'tls'
 	  AND json_extract(stream_settings, '$.tlsSettings.settings.domains') IS NOT NULL`
 	if database.IsPostgres() {
 		externalProxyQuery = `select id, port, stream_settings
 	from inbounds
-	WHERE protocol in ('vmess','vless','trojan')
+	WHERE protocol in ('vless')
 	  AND NULLIF(stream_settings, '')::jsonb #>> '{security}' = 'tls'
 	  AND NULLIF(stream_settings, '')::jsonb #> '{tlsSettings,settings,domains}' IS NOT NULL`
 	}

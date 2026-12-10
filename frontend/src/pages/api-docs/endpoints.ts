@@ -249,13 +249,6 @@ export const sections: readonly Section[] = [
         response: '{\n  "success": true,\n  "obj": "csrf-token-string"\n}',
       },
       {
-        method: 'GET',
-        path: '/sponsors',
-        summary:
-          'Public. Active paid sponsor placements read from the project sponsors.json (cached for 1h); entries outside their from/until window are dropped. Logos are proxied by the panel at /sponsors/logo/{name}. Used by the login page and panel sponsor slots.',
-        responseSchema: 'SponsorList',
-      },
-      {
         method: 'POST',
         path: '/getTwoFactorEnable',
         summary:
@@ -432,19 +425,12 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'GET',
-        path: '/panel/api/inbounds/amneziawgKernelReadiness',
-        responseSchema: 'Readiness',
-        summary:
-          'Whether this host can run an AmneziaWG inbound on the kernel module. Returns ready, host blocker codes (root/tools/module/nft), and the command that fixes them. Saving an inbound also checks its features and rejects IPv6, port forwarding, routeThroughXray, or a pinned listen address that the kernel backend cannot honor.',
-      },
-      {
-        method: 'GET',
         path: '/panel/api/inbounds/allLinks',
         responseObjectSchema: { type: 'array', nullable: true, items: { type: 'string' } },
         summary:
-          'Return every protocol URL (vless://, vmess://, trojan://, ss://, hysteria://, mtproto) across all inbounds and all of their clients. Links are rendered through the subscription engine, so the configured remark template (name-only display part) is applied per client — the same output the client info/QR pages use. Protocols without a URL form (socks, http, mixed, wireguard, dokodemo, tunnel) contribute nothing. Used by the panel’s "Export all inbound links" action.',
+          'Return every protocol URL (vless://, hysteria://, tuic://) across all inbounds and all of their clients. Links are rendered through the subscription engine, so the configured remark template (name-only display part) is applied per client — the same output the client info/QR pages use. Protocols without a URL form (mixed, wireguard, tunnel) contribute nothing. Used by the panel’s "Export all inbound links" action.',
         response:
-          '{\n  "success": true,\n  "obj": [\n    "vless://uuid@host:443?security=reality&...#Germany-alice",\n    "vmess://eyJ2IjoyLC..."\n  ]\n}',
+          '{\n  "success": true,\n  "obj": [\n    "vless://uuid@host:443?security=reality&...#Germany-alice"\n  ]\n}',
       },
       {
         method: 'GET',
@@ -1068,29 +1054,6 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'POST',
-        path: '/panel/api/server/amneziawglogs/:count',
-        summary:
-          'Return live AmneziaWG peer activity (handshake, endpoint, transfer) plus the panel’s own AmneziaWG event lines.',
-        params: [
-          {
-            name: 'count',
-            in: 'path',
-            type: 'number',
-            desc: 'Maximum peer rows and event lines to return.',
-          },
-          {
-            name: 'filter',
-            in: 'body (form)',
-            type: 'string',
-            desc: 'Keyword filter — only rows/lines containing this string.',
-            optional: true,
-          },
-        ],
-        body: 'filter=awg1',
-        responseSchema: 'AmneziaWGLogs',
-      },
-      {
-        method: 'POST',
         path: '/panel/api/server/importDB',
         summary:
           'Restore the panel DB from an uploaded backup (multipart form, field name "db"). SQLite panels accept a SQLite database (.db) or a SQLite migration dump (.dump); PostgreSQL panels accept a pg_dump archive (.dump), a SQLite database (.db), or a SQLite migration dump. The panel restarts after restore. Destructive.',
@@ -1403,7 +1366,7 @@ export const sections: readonly Section[] = [
             name: 'protocol',
             in: 'query',
             type: 'string',
-            desc: 'CSV inbound protocols: vmess, vless, trojan, shadowsocks, wireguard, hysteria, http, mixed, tunnel, tun, mtproto or amneziawg. Values are ORed.',
+            desc: 'CSV inbound protocols: vless, wireguard, hysteria, mixed, tunnel, tuic or masque. Values are ORed.',
             optional: true,
           },
           {
@@ -1827,7 +1790,7 @@ export const sections: readonly Section[] = [
             name: 'externalLinks',
             in: 'body',
             type: 'object[]',
-            desc: "Full replacement list; the server replaces all rows. Each row supports { kind, value, remark, enable, expiryTime, namePrefix }. kind=link: value must be a supported share link such as vless://, vmess://, trojan://, ss://, hysteria2://, or wireguard://, and remark overrides the exported node name. kind=subscription: value must be an http(s) subscription URL, and namePrefix is prepended to fetched node names. Omit enable to default true; enable=false or an expired expiryTime keeps the row saved but excludes it from generated subscriptions. expiryTime is a unix millisecond timestamp where 0 means no link-specific expiry; the owning client's enabled state and expiry still apply. A negative value is rejected. Rows are matched by kind+value across saves, so id is ignored on write. lastFetchAt and lastFetchError are read-only status fields returned by GET.",
+            desc: "Full replacement list; the server replaces all rows. Each row supports { kind, value, remark, enable, expiryTime, namePrefix }. kind=link: value must be a supported share link such as vless://, hysteria2://, or wireguard://, and remark overrides the exported node name. kind=subscription: value must be an http(s) subscription URL, and namePrefix is prepended to fetched node names. Omit enable to default true; enable=false or an expired expiryTime keeps the row saved but excludes it from generated subscriptions. expiryTime is a unix millisecond timestamp where 0 means no link-specific expiry; the owning client's enabled state and expiry still apply. A negative value is rejected. Rows are matched by kind+value across saves, so id is ignored on write. lastFetchAt and lastFetchError are read-only status fields returned by GET.",
           },
         ],
         body: '{\n  "externalLinks": [\n    { "kind": "link", "value": "vless://uuid@host:443?...#srv", "remark": "DE", "enable": true, "expiryTime": 0 },\n    { "kind": "subscription", "value": "https://provider.example/sub/abc", "remark": "Provider", "enable": false, "expiryTime": 1767225600000, "namePrefix": "[zjh] " }\n  ]\n}',
@@ -2519,7 +2482,7 @@ export const sections: readonly Section[] = [
         method: 'GET',
         path: '/panel/api/clients/subLinks/:subId',
         summary:
-          'Return every protocol URL (vless://, vmess://, trojan://, ss://, hysteria://, hy2://) for clients matching the subscription ID. Same result set as the configured subPath endpoint, but as a JSON array — no base64. When an inbound has streamSettings.externalProxy set, one URL is emitted per external proxy. Empty array when the subId has no enabled clients.',
+          'Return every protocol URL (vless://, hysteria://, hy2://, tuic://) for clients matching the subscription ID. Same result set as the configured subPath endpoint, but as a JSON array — no base64. When an inbound has streamSettings.externalProxy set, one URL is emitted per external proxy. Empty array when the subId has no enabled clients.',
         params: [
           {
             name: 'subId',
@@ -2529,7 +2492,7 @@ export const sections: readonly Section[] = [
           },
         ],
         response:
-          '{\n  "success": true,\n  "obj": [\n    "vless://uuid@host:443?security=reality&...#user1",\n    "vmess://eyJ2IjoyLC..."\n  ]\n}',
+          '{\n  "success": true,\n  "obj": [\n    "vless://uuid@host:443?security=reality&...#user1"\n  ]\n}',
       },
       {
         method: 'POST',
@@ -2543,7 +2506,7 @@ export const sections: readonly Section[] = [
         method: 'GET',
         path: '/panel/api/clients/links/:email',
         summary:
-          'Return every URL for one client across all attached inbounds, one per advertised endpoint: the managed hosts of the inbound, else its streamSettings.externalProxy entries, else its own address. Supported protocols: vmess, vless, trojan, shadowsocks, hysteria, mtproto. Protocols without a URL form (socks, http, mixed, wireguard, dokodemo, tunnel) contribute nothing.',
+          'Return every URL for one client across all attached inbounds, one per advertised endpoint: the managed hosts of the inbound, else its streamSettings.externalProxy entries, else its own address. Supported protocols: vless, hysteria, tuic, masque. Protocols without a URL form (mixed, wireguard, tunnel) contribute nothing.',
         params: [
           { name: 'email', in: 'path', type: 'string', desc: 'Client email (unique identifier).' },
         ],
@@ -3121,7 +3084,7 @@ export const sections: readonly Section[] = [
     id: 'xray-settings',
     title: 'Xray Settings',
     description:
-      'Xray configuration template, outbound management, Warp/Nord/PIA integration, and config testing. All endpoints under /panel/api/xray.',
+      'Xray configuration template, outbound management, Warp integration, and config testing. All endpoints under /panel/api/xray.',
     endpoints: [
       {
         method: 'POST',
@@ -3207,81 +3170,6 @@ export const sections: readonly Section[] = [
             in: 'body (form)',
             type: 'integer',
             desc: 'Non-negative hours between automatic rotations. Required when action=interval; 0 disables rotation.',
-            optional: true,
-          },
-        ],
-      },
-      {
-        method: 'POST',
-        path: '/panel/api/xray/nord/:action',
-        summary: 'Manage NordVPN integration. The action parameter selects the operation.',
-        params: [
-          {
-            name: 'action',
-            in: 'path',
-            type: 'string',
-            desc: 'countries — list available countries. servers — list servers in a country (sends countryId). reg — get NordVPN credentials (sends token). setKey — store NordVPN API key (sends key). data — return current NordVPN connection data. del — delete NordVPN data.',
-          },
-          {
-            name: 'countryId',
-            in: 'body (form)',
-            type: 'string',
-            desc: 'Required when action=servers.',
-            optional: true,
-          },
-          {
-            name: 'token',
-            in: 'body (form)',
-            type: 'string',
-            desc: 'Required when action=reg.',
-            optional: true,
-          },
-          {
-            name: 'key',
-            in: 'body (form)',
-            type: 'string',
-            desc: 'Required when action=setKey.',
-            optional: true,
-          },
-        ],
-      },
-      {
-        method: 'POST',
-        path: '/panel/api/xray/pia/:action',
-        summary: 'Manage PIA WireGuard integration. The action parameter selects the operation.',
-        params: [
-          {
-            name: 'action',
-            in: 'path',
-            type: 'string',
-            desc: 'countries — list available countries from the signed PIA server list. servers — list regions and WireGuard servers in a country (sends countryCode). reg — sign in with a PIA username and password (sends username, password). data — return the signed-in account hint. del — delete stored PIA credentials. addKey — register a WireGuard key with the selected server (sends hostname) and return fields to build the outbound.',
-          },
-          {
-            name: 'username',
-            in: 'body (form)',
-            type: 'string',
-            desc: 'Required when action=reg.',
-            optional: true,
-          },
-          {
-            name: 'password',
-            in: 'body (form)',
-            type: 'string',
-            desc: 'Required when action=reg.',
-            optional: true,
-          },
-          {
-            name: 'countryCode',
-            in: 'body (form)',
-            type: 'string',
-            desc: 'Required when action=servers.',
-            optional: true,
-          },
-          {
-            name: 'hostname',
-            in: 'body (form)',
-            type: 'string',
-            desc: 'Required when action=addKey.',
             optional: true,
           },
         ],

@@ -1,18 +1,11 @@
 import { z } from 'zod';
 
 export const ProtocolSchema = z.enum([
-  'vmess',
   'vless',
-  'trojan',
-  'shadowsocks',
   'wireguard',
   'hysteria',
-  'http',
   'mixed',
   'tunnel',
-  'tun',
-  'mtproto',
-  'amneziawg',
   'tuic',
   'masque',
 ]);
@@ -25,18 +18,11 @@ export type Protocol = z.infer<typeof ProtocolSchema>;
 // Go backend's validator no longer accepts it — existing panel deployments
 // may still have TUN inbounds saved that we want to render.
 export const Protocols = Object.freeze({
-  VMESS: 'vmess',
   VLESS: 'vless',
-  TROJAN: 'trojan',
-  SHADOWSOCKS: 'shadowsocks',
   WIREGUARD: 'wireguard',
   HYSTERIA: 'hysteria',
-  HTTP: 'http',
   MIXED: 'mixed',
   TUNNEL: 'tunnel',
-  TUN: 'tun',
-  MTPROTO: 'mtproto',
-  AMNEZIAWG: 'amneziawg',
   TUIC: 'tuic',
   MASQUE: 'masque',
 });

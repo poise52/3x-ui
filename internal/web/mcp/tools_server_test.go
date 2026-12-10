@@ -98,17 +98,9 @@ var serverToolCases = []toolCase{
 		name: "manage_vpn_outbound warp interval 0", tool: "manage_vpn_outbound", args: map[string]any{"provider": "warp", "action": "interval", "interval": 0},
 		wantMethod: "POST", wantPath: "/panel/api/xray/warp/interval", wantBody: "interval=0",
 	},
-	{
-		name: "manage_vpn_outbound nord servers", tool: "manage_vpn_outbound", args: map[string]any{"provider": "nord", "action": "servers", "country_id": "81"},
-		wantMethod: "POST", wantPath: "/panel/api/xray/nord/servers", wantBody: "countryId=81",
-	},
-	{
-		name: "manage_vpn_outbound pia addKey", tool: "manage_vpn_outbound", args: map[string]any{"provider": "pia", "action": "addKey", "hostname": "nl1.pia"},
-		wantMethod: "POST", wantPath: "/panel/api/xray/pia/addKey", wantBody: "hostname=nl1.pia",
-	},
 }
 
-// TestServerToolsRejectBadInput: warp/nord answer an unknown action with an empty
+// TestServerToolsRejectBadInput: warp answers an unknown action with an empty
 // success, so bad selectors must be refused before any request is sent.
 func TestServerToolsRejectBadInput(t *testing.T) {
 	cases := []struct {
@@ -117,8 +109,7 @@ func TestServerToolsRejectBadInput(t *testing.T) {
 		want string
 	}{
 		{"manage_vpn_outbound", map[string]any{"provider": "warp", "action": "bogus"}, "warp action must be one of: data, config, reg, regMasque, changeIp, license, interval, del"},
-		{"manage_vpn_outbound", map[string]any{"provider": "nord", "action": "addKey"}, "nord action must be one of: countries, servers, reg, setKey, data, del"},
-		{"manage_vpn_outbound", map[string]any{"provider": "expressvpn", "action": "data"}, "provider must be warp, nord or pia"},
+		{"manage_vpn_outbound", map[string]any{"provider": "expressvpn", "action": "data"}, "provider must be warp"},
 		{"manage_xray", map[string]any{"action": "start"}, "action must be restart, stop or install"},
 		{"manage_xray", map[string]any{"action": "install"}, "version is required for action=install"},
 		{"get_logs", map[string]any{"source": "syslog"}, "source must be panel or xray"},

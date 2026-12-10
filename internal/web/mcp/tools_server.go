@@ -50,19 +50,12 @@ type credentialsInput struct {
 }
 
 type vpnOutboundInput struct {
-	Provider    string `json:"provider" jsonschema:"warp, nord or pia"`
-	Action      string `json:"action" jsonschema:"warp: data, config, reg, regMasque, changeIp, license, interval, del; nord: countries, servers, reg, setKey, data, del; pia: countries, servers, reg, addKey, data, del"`
-	PrivateKey  string `json:"private_key,omitempty" jsonschema:"warp reg: WireGuard private key"`
-	PublicKey   string `json:"public_key,omitempty" jsonschema:"warp reg: WireGuard public key"`
-	License     string `json:"license,omitempty" jsonschema:"warp license: Warp+ key"`
-	Interval    *int   `json:"interval,omitempty" jsonschema:"warp interval: hours between IP rotations, e.g. 24; 0 disables"`
-	CountryID   string `json:"country_id,omitempty" jsonschema:"nord servers: id from countries, e.g. 81"`
-	Token       string `json:"token,omitempty" jsonschema:"nord reg: access token"`
-	Key         string `json:"key,omitempty" jsonschema:"nord setKey: NordLynx private key"`
-	CountryCode string `json:"country_code,omitempty" jsonschema:"pia servers: code from countries, e.g. NL"`
-	Username    string `json:"username,omitempty" jsonschema:"pia reg: username"`
-	Password    string `json:"password,omitempty" jsonschema:"pia reg: password"`
-	Hostname    string `json:"hostname,omitempty" jsonschema:"pia addKey: server hostname from servers"`
+	Provider   string `json:"provider" jsonschema:"warp"`
+	Action     string `json:"action" jsonschema:"warp: data, config, reg, regMasque, changeIp, license, interval, del"`
+	PrivateKey string `json:"private_key,omitempty" jsonschema:"warp reg: WireGuard private key"`
+	PublicKey  string `json:"public_key,omitempty" jsonschema:"warp reg: WireGuard public key"`
+	License    string `json:"license,omitempty" jsonschema:"warp license: Warp+ key"`
+	Interval   *int   `json:"interval,omitempty" jsonschema:"warp interval: hours between IP rotations, e.g. 24; 0 disables"`
 }
 
 var credentialRoutes = map[string]string{
@@ -73,11 +66,9 @@ var credentialRoutes = map[string]string{
 	"vless_enc": "/server/getNewVlessEnc",
 }
 
-// vpnActions guards the action: warp and nord answer an unknown one with an empty success.
+// vpnActions guards the action: warp answers an unknown one with an empty success.
 var vpnActions = map[string][]string{
 	"warp": {"data", "config", "reg", "regMasque", "changeIp", "license", "interval", "del"},
-	"nord": {"countries", "servers", "reg", "setKey", "data", "del"},
-	"pia":  {"countries", "servers", "reg", "addKey", "data", "del"},
 }
 
 // nonEmptyForm keeps only non-empty fields, so the handlers' own defaults apply.
@@ -245,13 +236,13 @@ func addServerTools(s *sdk.Server, d *dispatcher) {
 
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "manage_vpn_outbound",
-		Description: "Runs one action of the Cloudflare WARP, NordVPN or PIA outbound integration: list countries/servers, register, " +
+		Description: "Runs one action of the Cloudflare WARP outbound integration: register, " +
 			"read stored data or delete it. For warp reg, make keys with generate_credentials kind=x25519.",
 		Annotations: destructive(),
 	}, func(ctx context.Context, _ *sdk.CallToolRequest, in vpnOutboundInput) (*sdk.CallToolResult, any, error) {
 		actions, ok := vpnActions[in.Provider]
 		if !ok {
-			return errorResult("provider must be warp, nord or pia"), nil, nil
+			return errorResult("provider must be warp"), nil, nil
 		}
 		if !slices.Contains(actions, in.Action) {
 			return errorResult(in.Provider + " action must be one of: " + strings.Join(actions, ", ")), nil, nil
@@ -261,9 +252,7 @@ func addServerTools(s *sdk.Server, d *dispatcher) {
 			interval = strconv.Itoa(*in.Interval)
 		}
 		body := nonEmptyForm(
-			"privateKey", in.PrivateKey, "publicKey", in.PublicKey, "license", in.License, "interval", interval,
-			"countryId", in.CountryID, "token", in.Token, "key", in.Key,
-			"countryCode", in.CountryCode, "username", in.Username, "password", in.Password, "hostname", in.Hostname)
+			"privateKey", in.PrivateKey, "publicKey", in.PublicKey, "license", in.License, "interval", interval)
 		return d.call(ctx, "POST", "/xray/"+in.Provider+"/"+in.Action, nil, body)
 	})
 }

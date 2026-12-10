@@ -9,12 +9,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/wirecodec"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/util/wirecodec"
+	"github.com/poise52/3x-ui/v3/internal/web/entity"
+	"github.com/poise52/3x-ui/v3/internal/web/runtime"
+	"github.com/poise52/3x-ui/v3/internal/web/service"
+	"github.com/poise52/3x-ui/v3/internal/web/websocket"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -473,7 +473,6 @@ type bulkAdjustRequest struct {
 	AddBytes      int64                       `json:"addBytes"`
 	Flow          string                      `json:"flow"`
 	LimitHwid     *int                        `json:"limitHwid"`
-	AdTag         string                      `json:"adTag"`
 	ExternalLinks []service.ExternalLinkInput `json:"externalLinks"`
 }
 
@@ -492,7 +491,7 @@ func (a *ClientController) bulkAdjust(c *gin.Context) {
 	var result service.BulkAdjustResult
 	var needRestart bool
 	if req.ExternalLinks != nil {
-		if req.AddDays != 0 || req.AddBytes != 0 || req.Flow != "" || req.LimitHwid != nil || req.AdTag != "" {
+		if req.AddDays != 0 || req.AddBytes != 0 || req.Flow != "" || req.LimitHwid != nil {
 			jsonMsg(c, "append external links separately from other adjustments", errors.New("externalLinks cannot be combined with other adjustments"))
 			return
 		}
@@ -502,9 +501,9 @@ func (a *ClientController) bulkAdjust(c *gin.Context) {
 			result, err = clientSvc.BulkAppendGroupExternalLinks(scope, req.ExternalLinks)
 		}
 	} else if scope == nil {
-		result, needRestart, err = clientSvc.BulkAdjust(&a.inboundService, req.Emails, req.AddDays, req.AddBytes, req.Flow, req.LimitHwid, req.AdTag)
+		result, needRestart, err = clientSvc.BulkAdjust(&a.inboundService, req.Emails, req.AddDays, req.AddBytes, req.Flow, req.LimitHwid)
 	} else {
-		result, needRestart, err = clientSvc.BulkAdjustGroup(&a.inboundService, scope, req.AddDays, req.AddBytes, req.Flow, req.LimitHwid, req.AdTag)
+		result, needRestart, err = clientSvc.BulkAdjustGroup(&a.inboundService, scope, req.AddDays, req.AddBytes, req.Flow, req.LimitHwid)
 	}
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)

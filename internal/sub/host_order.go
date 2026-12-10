@@ -6,8 +6,8 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
 )
 
 type hostEntryOrder struct {

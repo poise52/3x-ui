@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/inboundmove"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/inboundmove"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 )
 
 // QuiesceLocalInboundMoveSource stops new connections after the coordinator
@@ -59,7 +59,7 @@ func (s *XrayService) checkLocalInboundMoveSource(ctx context.Context, operation
 		return inboundmove.ErrIdentityMismatch
 	}
 	switch inbound.Protocol {
-	case model.MTProto, model.TUIC, model.AmneziaWG:
+	case model.TUIC:
 		return xray.ErrInboundDrainUnsupported
 	}
 	return checkMoveSourceListener(ctx, inbound.Tag, detach)

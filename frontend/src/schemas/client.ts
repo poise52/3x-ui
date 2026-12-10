@@ -59,52 +59,8 @@ export const ClientRecordSchema = z
     preSharedKey: z.string().optional(),
     keepAlive: OptionalClientKeepAliveSchema,
     forwardedPorts: z.string().optional(),
-    secret: z.string().optional(),
-    adTag: z.string().optional(),
     createdAt: z.number().optional(),
     updatedAt: z.number().optional(),
-  })
-  .loose();
-
-// AmneziaWG's server block, used by the clients page to render a
-// downloadable per-client .conf without a second round trip. Unlike
-// WireGuard's flattened wgPublicKey/wgMtu/wgDns below, this stays a nested
-// object — AmneziaWG has many more fields (the obfuscation parameter set) and
-// buildAmneziaWGClientConfig (pages/clients/amneziawgConfig.ts) already
-// expects this exact nested shape. Mirrors the backend's
-// InboundOption.AwgServer (internal/web/service/inbound.go).
-export const AwgServerOptionSchema = z
-  .object({
-    publicKey: z.string().optional(),
-    mtu: z.number().optional(),
-    primaryDns: z.string().optional(),
-    secondaryDns: z.string().optional(),
-    clientAllowedIPs: z.string().optional(),
-    jc: z.number().optional(),
-    jmin: z.number().optional(),
-    jmax: z.number().optional(),
-    s1: z.number().optional(),
-    s2: z.number().optional(),
-    s3: z.number().optional(),
-    s4: z.number().optional(),
-    h1: z.string().optional(),
-    h2: z.string().optional(),
-    h3: z.string().optional(),
-    h4: z.string().optional(),
-    i1: z.string().optional(),
-    i2: z.string().optional(),
-    i3: z.string().optional(),
-    i4: z.string().optional(),
-    i5: z.string().optional(),
-    headerProtectionKey: z.string().optional(),
-    contentPaddingAddition: z.string().optional(),
-    rekeyAfterTime: z.string().optional(),
-    rekeyTimeout: z.string().optional(),
-    rejectAfterTime: z.string().optional(),
-    keepaliveTimeout: z.string().optional(),
-    maxHandshakeAttempts: z.string().optional(),
-    randomTrailers: z.boolean().optional(),
-    disableCookies: z.boolean().optional(),
   })
   .loose();
 
@@ -135,14 +91,11 @@ export const InboundOptionSchema = z
     network: z.string().optional(),
     security: z.string().optional(),
     tlsFlowCapable: z.boolean().optional(),
-    ssMethod: z.string().optional(),
     wgPublicKey: z.string().optional(),
     wgMtu: z.number().optional(),
     wgDns: z.string().optional(),
     wgClientAllowedIPs: z.string().optional(),
-    awgServer: AwgServerOptionSchema.nullable().optional(),
     tuicServer: TuicServerOptionSchema.nullable().optional(),
-    mtprotoDomain: z.string().optional(),
     // Hosting node id; absent/null for this panel's own inbounds (#4997).
     nodeId: z.number().nullable().optional(),
     // Share-host resolution inputs, mirroring the backend resolveInboundAddress so
@@ -372,28 +325,15 @@ export const ClientBulkAdjustFormSchema = z
     addGB: z.number(),
     flow: z.string().optional().default(''),
     limitHwid: z.number().int().min(0).nullable().optional(),
-    adTag: z.string().optional().default(''),
   })
   .refine(
     (v) =>
       v.addDays !== 0 ||
       v.addGB !== 0 ||
       v.flow !== '' ||
-      (v.limitHwid !== undefined && v.limitHwid !== null) ||
-      (v.adTag !== undefined && v.adTag.trim() !== ''),
+      (v.limitHwid !== undefined && v.limitHwid !== null),
     {
       error: 'pages.clients.bulkAdjustNothing',
-    },
-  )
-  .refine(
-    (v) => {
-      const tag = v.adTag?.trim();
-      if (!tag || tag === 'none') return true;
-      return /^[0-9a-fA-F]{32}$/.test(tag);
-    },
-    {
-      error: 'pages.inbounds.form.mtgAdTagInvalid',
-      path: ['adTag'],
     },
   );
 

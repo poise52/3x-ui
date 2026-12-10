@@ -206,14 +206,9 @@ interface PersistedFilterState {
 
 const INBOUND_PROTOCOL_COLORS: Record<string, string> = {
   vless: 'blue',
-  vmess: 'geekblue',
-  trojan: 'volcano',
-  shadowsocks: 'magenta',
   hysteria: 'cyan',
   hysteria2: 'green',
   wireguard: 'gold',
-  amneziawg: 'yellow',
-  http: 'purple',
   mixed: 'lime',
   tunnel: 'orange',
   tuic: 'orange',
@@ -2006,14 +2001,13 @@ export default function ClientsPage() {
             open={bulkAdjustOpen}
             count={selectedRowKeys.length}
             onOpenChange={setBulkAdjustOpen}
-            onSubmit={async (addDays, addBytes, flow, limitHwid, adTag, externalLinks) => {
+            onSubmit={async (addDays, addBytes, flow, limitHwid, externalLinks) => {
               const msg = await bulkAdjust(
                 [...selectedRowKeys],
                 addDays,
                 addBytes,
                 flow,
                 limitHwid,
-                adTag,
                 externalLinks,
               );
               if (msg?.success) {

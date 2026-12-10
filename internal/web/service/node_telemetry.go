@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
 )
 
 const nodeTelemetryFreshness = 30 * time.Second

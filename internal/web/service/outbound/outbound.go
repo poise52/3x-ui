@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 
 	"gorm.io/gorm"
 )
@@ -218,7 +218,7 @@ func probeTCPEndpoint(endpoint string, timeout time.Duration) TestEndpointResult
 // dial neither proves reachability nor measures latency. Such outbounds
 // must go through the real xray handshake probe instead.
 func outboundTransportIsUDP(ob map[string]any) bool {
-	if protocol, _ := ob["protocol"].(string); equalsAnyFold(protocol, "hysteria", "wireguard", "amneziawg") {
+	if protocol, _ := ob["protocol"].(string); equalsAnyFold(protocol, "hysteria", "wireguard") {
 		return true
 	}
 	if protocol, _ := ob["protocol"].(string); equalsAnyFold(protocol, "masque") {
@@ -275,14 +275,6 @@ func extractOutboundEndpoints(ob map[string]any) []string {
 		}
 	}
 	switch protocol {
-	case "vmess":
-		if vnext, ok := settings["vnext"].([]any); ok {
-			for _, v := range vnext {
-				if vm, ok := v.(map[string]any); ok {
-					addServer(vm["address"], vm["port"])
-				}
-			}
-		}
 	case "vless":
 		if vnext, ok := settings["vnext"].([]any); ok {
 			for _, v := range vnext {
@@ -296,7 +288,7 @@ func extractOutboundEndpoints(ob map[string]any) []string {
 		}
 	case "hysteria", "masque":
 		addServer(settings["address"], settings["port"])
-	case "trojan", "shadowsocks", "http", "socks":
+	case "http", "socks":
 		if servers, ok := settings["servers"].([]any); ok {
 			for _, sv := range servers {
 				if sm, ok := sv.(map[string]any); ok {

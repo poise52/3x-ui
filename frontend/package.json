@@ -5,12 +5,11 @@
   "type": "module",
   "description": "3x-ui panel frontend (React 19 + Ant Design 6 + Vite 8).",
   "engines": {
-    "node": ">=26.0.0",
-    "npm": ">=11.0.0"
+    "bun": ">=1.2.0"
   },
   "scripts": {
     "dev": "vite",
-    "build": "npm run gen:api && vite build",
+    "build": "bun run gen:api && vite build",
     "preview": "vite preview",
     "lint": "oxlint src tools",
     "lint:fix": "oxlint --fix src tools",
@@ -20,11 +19,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build",
-    "gen": "npm run gen:zod && npm run gen:api",
-    "gen:api": "node scripts/build-openapi.mjs",
-    "audit": "npm audit --omit=dev --audit-level=high",
+    "gen": "bun run gen:zod && bun run gen:api",
+    "gen:api": "bun scripts/build-openapi.mjs",
+    "audit": "bun audit --audit-level=high",
     "gen:zod": "cd .. && go run ./tools/openapigen",
     "prepare": "cd .. && husky frontend/.husky || true"
   },
@@ -59,19 +56,15 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@storybook/addon-a11y": "^11.0.3",
-    "@storybook/addon-docs": "^11.0.3",
-    "@storybook/addon-vitest": "^11.0.3",
-    "@storybook/react-vite": "^11.0.3",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.14",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/swagger-ui-react": "^5.18.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "^5.1.2",
     "husky": "^9.1.7",
     "jsdom": "^31.0.1",
@@ -80,9 +73,6 @@
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "^7.0.2009",
-    "playwright": "^1.65.2",
-    "react-docgen": "^8.0.4",
-    "storybook": "^11.0.3",
     "typescript": "7.0.2",
     "vite": "8.4.2",
     "vitest": "^5.1.2"
@@ -100,17 +90,6 @@
       "js-yaml": "^4.3.3",
       "brace-expansion": "^5.1.4",
       "minimatch": "^11.0.12"
-    },
-    "@joshwooding/vite-plugin-react-docgen-typescript": {
-      "glob": "^14.0.3"
-    },
-    "@typeschema/valibot": {
-      "valibot": "^1.1.0"
-    },
-    "@storybook/addon-vitest": {
-      "vitest": "5.1.2",
-      "@vitest/browser-playwright": "5.1.2",
-      "@vitest/browser": "5.1.2"
     },
     "remarkable": {
       "argparse": "^2.0.1"

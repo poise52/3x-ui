@@ -19,10 +19,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/config"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
-	wgutil "github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
+	"github.com/poise52/3x-ui/v3/internal/config"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
+	wgutil "github.com/poise52/3x-ui/v3/internal/util/wireguard"
 
 	"github.com/xtls/xray-core/app/proxyman"
 	"github.com/xtls/xray-core/app/proxyman/command"
@@ -36,14 +36,9 @@ import (
 	"github.com/xtls/xray-core/infra/conf"
 	hysteriaAccount "github.com/xtls/xray-core/proxy/hysteria/account"
 	"github.com/xtls/xray-core/proxy/masque"
-	"github.com/xtls/xray-core/proxy/shadowsocks"
-	"github.com/xtls/xray-core/proxy/shadowsocks_2022"
-	"github.com/xtls/xray-core/proxy/trojan"
-	"github.com/xtls/xray-core/proxy/tun"
 	"github.com/xtls/xray-core/proxy/vless"
 	vlessEncryption "github.com/xtls/xray-core/proxy/vless/encryption"
 	vlessOutbound "github.com/xtls/xray-core/proxy/vless/outbound"
-	"github.com/xtls/xray-core/proxy/vmess"
 	wireguard "github.com/xtls/xray-core/proxy/wireguard"
 	"github.com/xtls/xray-core/transport/internet/splithttp"
 	"google.golang.org/grpc"
@@ -290,13 +285,6 @@ func ValidateOutboundConfig(outbound []byte) (err error) {
 	return validateHandlerSettings(built.ProxySettings)
 }
 
-// ValidateTunWfpBlockLeak runs the core's own check of a TUN inbound's autoSystemWfpBlockLeak,
-// which xray-core 26.10.31 (#7288) widened to "windnsclient" and "tcp/<port>" / "udp/<port>".
-func ValidateTunWfpBlockLeak(values []string) error {
-	_, err := tun.ExpandWfpBlockLeak(values)
-	return err
-}
-
 // ValidateXDriveS3 builds an "s3" xdriveSettings object through the vendored loader, which runs
 // the endpoint, bucket and secret checks xray-core 26.10.31 (#7231) applies to the S3 backend.
 func ValidateXDriveS3(xdriveSettings []byte) error {
@@ -355,8 +343,6 @@ func validateHandlerSettings(settings *serial.TypedMessage) error {
 		return validateWireguardClient(config)
 	case *vlessOutbound.Config:
 		return validateVlessEncryption(config)
-	case *shadowsocks_2022.ClientConfig:
-		return validateShadowsocks2022Key(config)
 	}
 	return nil
 }
@@ -415,23 +401,6 @@ func validateVlessEncryption(config *vlessOutbound.Config) error {
 	}
 	if err := (&vlessEncryption.ClientInstance{}).Init(keys, account.XorMode, account.Seconds, account.Padding); err != nil {
 		return common.NewErrorf("vless encryption is unusable: %v", err)
-	}
-	return nil
-}
-
-// validateShadowsocks2022Key mirrors shadowsocks_2022.NewClient: every ":"-separated key
-// is base64 of the cipher's key length, and chacha20-poly1305 takes a single key.
-func validateShadowsocks2022Key(config *shadowsocks_2022.ClientConfig) error {
-	method, err := shadowsocks_2022.GetCipherMethod(config.Method)
-	if err != nil {
-		return err
-	}
-	keys, err := shadowsocks_2022.ParsePSKList(config.Key, method.KeySaltLength)
-	if err != nil {
-		return common.NewErrorf("shadowsocks 2022 key is unusable for %s: %v", config.Method, err)
-	}
-	if method.IsChaCha && len(keys) > 1 {
-		return common.NewError("shadowsocks 2022 chacha20-poly1305 does not support multiple keys")
 	}
 	return nil
 }
@@ -827,37 +796,6 @@ func collectStringSlice(value any) []string {
 	}
 }
 
-// legacyShadowsocksAccountType is the type URL serial.ToTypedMessage stamps on
-// a pre-2022 shadowsocks account, which identifies the one inbound whose user
-// list tolerates duplicate emails.
-const legacyShadowsocksAccountType = "xray.proxy.shadowsocks.Account"
-
-// shadowsocks2022Ciphers are the methods that select xray's shadowsocks-2022
-// inbound (sing's shadowaead_2022 list). They take a different account type
-// than the legacy AEAD ciphers, and the running inbound casts the account it
-// receives without checking, so a wrong guess takes the whole core down.
-var shadowsocks2022Ciphers = map[string]struct{}{
-	"2022-blake3-aes-128-gcm":       {},
-	"2022-blake3-aes-256-gcm":       {},
-	"2022-blake3-chacha20-poly1305": {},
-}
-
-// shadowsocksCipherName resolves the cipher a shadowsocks user's account must
-// be built for. Panel-built user maps carry it under "cipher"; client objects
-// taken verbatim from an inbound's settings carry the inbound's method under
-// "method" instead (HealShadowsocksClientMethods writes it onto every
-// legacy-cipher client).
-func shadowsocksCipherName(user map[string]any) (string, error) {
-	cipher, err := getOptionalUserString(user, "cipher")
-	if err != nil {
-		return "", err
-	}
-	if cipher != "" {
-		return cipher, nil
-	}
-	return getOptionalUserString(user, "method")
-}
-
 // reverseTag reads a vless reverse proxy tag from either shape a caller can
 // carry: the settings JSON object, or a typed client value marshalling alike.
 func reverseTag(value any) string {
@@ -877,51 +815,13 @@ func reverseTag(value any) string {
 	return parsed.Tag
 }
 
-// shadowsocksCipherType mirrors xray-core's infra/conf cipherFromString,
-// aliases and case-insensitivity included, so the account the panel builds for
-// a live user matches the one the core built for that inbound from its config.
-func shadowsocksCipherType(cipher string) shadowsocks.CipherType {
-	switch strings.ToLower(cipher) {
-	case "aes-128-gcm", "aead_aes_128_gcm":
-		return shadowsocks.CipherType_AES_128_GCM
-	case "aes-256-gcm", "aead_aes_256_gcm":
-		return shadowsocks.CipherType_AES_256_GCM
-	case "chacha20-poly1305", "aead_chacha20_poly1305", "chacha20-ietf-poly1305":
-		return shadowsocks.CipherType_CHACHA20_POLY1305
-	case "xchacha20-poly1305", "aead_xchacha20_poly1305", "xchacha20-ietf-poly1305":
-		return shadowsocks.CipherType_XCHACHA20_POLY1305
-	default:
-		return shadowsocks.CipherType_UNKNOWN
-	}
-}
-
-// isShadowsocks2022Cipher reports whether the method selects the
-// shadowsocks-2022 inbound rather than the legacy AEAD one.
-func isShadowsocks2022Cipher(cipher string) bool {
-	_, ok := shadowsocks2022Ciphers[strings.ToLower(cipher)]
-	return ok
-}
-
 // buildUserAccount constructs the typed xray account for a user of the given
 // protocol. It returns (nil, nil) for protocols that cannot be altered live so
 // callers skip the AlterInbound call. WireGuard keys must be converted to the
 // hex form xray's wireguard proxy expects (its ParseKey uses hex.DecodeString),
 // unlike the file-config path which accepts base64 and converts internally.
-// Shadowsocks is resolved strictly from the inbound's cipher: the legacy and
-// 2022 inbounds take different account types and cast whatever they receive
-// without checking, so an unrecognized cipher is an error rather than a guess
-// that would panic the core and kill every connection on the server.
 func buildUserAccount(protocolName string, user map[string]any) (*serial.TypedMessage, error) {
 	switch protocolName {
-	case "vmess":
-		userID, err := getRequiredUserString(user, "id")
-		if err != nil {
-			return nil, err
-		}
-
-		return serial.ToTypedMessage(&vmess.Account{
-			Id: userID,
-		}), nil
 	case "vless":
 		userID, err := getRequiredUserString(user, "id")
 		if err != nil {
@@ -963,40 +863,6 @@ func buildUserAccount(protocolName string, user map[string]any) (*serial.TypedMe
 			}
 		}
 		return serial.ToTypedMessage(vlessAccount), nil
-	case "trojan":
-		password, err := getRequiredUserString(user, "password")
-		if err != nil {
-			return nil, err
-		}
-
-		return serial.ToTypedMessage(&trojan.Account{
-			Password: password,
-		}), nil
-	case "shadowsocks":
-		cipher, err := shadowsocksCipherName(user)
-		if err != nil {
-			return nil, err
-		}
-
-		password, err := getRequiredUserString(user, "password")
-		if err != nil {
-			return nil, err
-		}
-
-		if isShadowsocks2022Cipher(cipher) {
-			return serial.ToTypedMessage(&shadowsocks_2022.Account{
-				Key: password,
-			}), nil
-		}
-
-		ssCipherType := shadowsocksCipherType(cipher)
-		if ssCipherType == shadowsocks.CipherType_UNKNOWN {
-			return nil, common.NewErrorf("shadowsocks: unknown cipher %q, cannot build an account for the running inbound", cipher)
-		}
-		return serial.ToTypedMessage(&shadowsocks.Account{
-			Password:   password,
-			CipherType: ssCipherType,
-		}), nil
 	case "hysteria":
 		auth, err := getRequiredUserString(user, "auth")
 		if err != nil {
@@ -1110,10 +976,6 @@ func (x *XrayAPI) addUserWithReplace(Protocol string, inboundTag string, user ma
 		return common.NewError("xray HandlerServiceClient is not initialized")
 	}
 	client := *x.HandlerServiceClient
-
-	if replace && account.Type == legacyShadowsocksAccountType {
-		_ = x.RemoveUser(inboundTag, userEmail)
-	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), handlerRPCTimeout)
 	defer cancel()

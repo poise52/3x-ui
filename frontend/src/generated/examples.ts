@@ -227,7 +227,6 @@ export const EXAMPLES: Record<string, unknown> = {
     "hasApiToken": false,
     "hasDiscordBotToken": false,
     "hasLdapPassword": false,
-    "hasNordSecret": false,
     "hasSmtpPassword": false,
     "hasTgBotToken": false,
     "hasTwoFactorToken": false,
@@ -422,26 +421,6 @@ export const EXAMPLES: Record<string, unknown> = {
     "wechatToken": "",
     "wechatWebhookURL": ""
   },
-  "AmneziaWGLogs": {
-    "events": [
-      "2025/01/01 12:00:00 amneziawg: started interface awg1 for inbound 1"
-    ],
-    "peers": [
-      {
-        "allowedIPs": "10.8.1.2/32",
-        "down": 4194304,
-        "email": "peer@example.com",
-        "endpoint": "203.0.113.9:51820",
-        "handshake": 1735732800000,
-        "inboundId": 1,
-        "interface": "awg1",
-        "online": true,
-        "tag": "inbound-51820",
-        "up": 1048576
-      }
-    ],
-    "running": true
-  },
   "ApiToken": {
     "createdAt": 0,
     "enabled": false,
@@ -499,10 +478,6 @@ export const EXAMPLES: Record<string, unknown> = {
     "attached": 9997,
     "errors": 0,
     "skipped": 0
-  },
-  "Blocker": {
-    "code": "tools",
-    "detail": "awg"
   },
   "BulkAdjustReport": {
     "email": "carol",
@@ -642,7 +617,6 @@ export const EXAMPLES: Record<string, unknown> = {
     ]
   },
   "Client": {
-    "adTag": "0123456789abcdef0123456789abcdef",
     "allowedIPs": [
       ""
     ],
@@ -672,7 +646,6 @@ export const EXAMPLES: Record<string, unknown> = {
     "resetMax": 0,
     "resetWeekday": 0,
     "reverse": null,
-    "secret": "ee1234567890abcdef1234567890abcd7777772e636c6f7564666c6172652e636f6d",
     "security": "",
     "subId": "",
     "tgId": 0,
@@ -790,7 +763,6 @@ export const EXAMPLES: Record<string, unknown> = {
     "total": 2000
   },
   "ClientRecord": {
-    "adTag": "",
     "allowedIPs": "",
     "auth": "",
     "clientHostRuleIds": [
@@ -818,7 +790,6 @@ export const EXAMPLES: Record<string, unknown> = {
     "resetMax": 0,
     "resetWeekday": 0,
     "reverse": null,
-    "secret": "",
     "security": "",
     "subId": "",
     "tgId": 0,
@@ -1334,11 +1305,9 @@ export const EXAMPLES: Record<string, unknown> = {
     "targetNodeId": 0
   },
   "InboundOption": {
-    "awgServer": null,
     "enable": true,
     "id": 1,
     "listen": "",
-    "mtprotoDomain": "",
     "network": "",
     "nodeAddress": "",
     "nodeId": null,
@@ -1348,7 +1317,6 @@ export const EXAMPLES: Record<string, unknown> = {
     "security": "",
     "shareAddr": "",
     "shareAddrStrategy": "",
-    "ssMethod": "",
     "tag": "in-443-tcp",
     "tlsFlowCapable": true,
     "tuicServer": null,
@@ -1751,18 +1719,6 @@ export const EXAMPLES: Record<string, unknown> = {
     "runId": "1735689600123456789",
     "state": "success"
   },
-  "PeerActivity": {
-    "allowedIPs": "10.8.1.2/32",
-    "down": 4194304,
-    "email": "peer@example.com",
-    "endpoint": "203.0.113.9:51820",
-    "handshake": 1735732800000,
-    "inboundId": 1,
-    "interface": "awg1",
-    "online": true,
-    "tag": "inbound-51820",
-    "up": 1048576
-  },
   "ProbeResultUI": {
     "cpuPct": 12.5,
     "error": "",
@@ -1777,16 +1733,6 @@ export const EXAMPLES: Record<string, unknown> = {
     "xrayError": "",
     "xrayState": "",
     "xrayVersion": "25.10.31"
-  },
-  "Readiness": {
-    "blockers": [
-      {
-        "code": "tools",
-        "detail": "awg"
-      }
-    ],
-    "installCommand": "sudo /usr/local/x-ui/x-ui install-awg-kernel",
-    "ready": false
   },
   "RealityScanResult": {
     "alpn": "h2",
@@ -1857,87 +1803,12 @@ export const EXAMPLES: Record<string, unknown> = {
     "remark": "VLESS-443",
     "tag": "in-443"
   },
-  "ServerSettings": {
-    "clientAllowedIPs": "",
-    "contentPaddingAddition": "",
-    "disableCookies": false,
-    "externalInterface": "",
-    "h1": "",
-    "h2": "",
-    "h3": "",
-    "h4": "",
-    "headerProtectionKey": "",
-    "i1": "",
-    "i2": "",
-    "i3": "",
-    "i4": "",
-    "i5": "",
-    "ipv6Enabled": false,
-    "ipv6ExternalInterface": "",
-    "ipv6Subnet": "",
-    "jc": 0,
-    "jmax": 0,
-    "jmin": 0,
-    "keepaliveTimeout": "",
-    "kernelMode": false,
-    "maxHandshakeAttempts": "",
-    "mtu": 0,
-    "primaryDns": "",
-    "privateKey": "",
-    "publicKey": "",
-    "randomTrailers": false,
-    "rejectAfterTime": "",
-    "rekeyAfterTime": "",
-    "rekeyTimeout": "",
-    "routeThroughXray": false,
-    "s1": 0,
-    "s2": 0,
-    "s3": 0,
-    "s4": 0,
-    "secondaryDns": "",
-    "subnetCidr": 0,
-    "subnetIp": ""
-  },
   "Setting": {
     "id": 0,
     "key": "",
     "value": ""
   },
-  "Sponsor": {
-    "enable": true,
-    "from": "2026-10-01T00:00:00Z",
-    "id": "acme-2026-10",
-    "link": "https://acme.example/?utm_source=3x-ui",
-    "logo": "/sponsors/logo/acme.png",
-    "name": "Acme VPS",
-    "slots": [
-      ""
-    ],
-    "text": {},
-    "title": {},
-    "until": "2026-11-01T00:00:00Z"
-  },
-  "SponsorList": {
-    "contact": "https://t.me/example",
-    "sponsors": [
-      {
-        "enable": true,
-        "from": "2026-10-01T00:00:00Z",
-        "id": "acme-2026-10",
-        "link": "https://acme.example/?utm_source=3x-ui",
-        "logo": "/sponsors/logo/acme.png",
-        "name": "Acme VPS",
-        "slots": [
-          ""
-        ],
-        "text": {},
-        "title": {},
-        "until": "2026-11-01T00:00:00Z"
-      }
-    ]
-  },
   "Status": {
-    "amneziawg": null,
     "appStats": null,
     "cpu": 0,
     "cpuCores": 0,
@@ -1983,7 +1854,7 @@ export const EXAMPLES: Record<string, unknown> = {
   },
   "SubBalancerProblem": {
     "code": "unknown_inbound",
-    "detail": "amneziawg",
+    "detail": "tuic",
     "inboundIds": [
       7,
       9
@@ -2001,7 +1872,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "problems": [
       {
         "code": "unknown_inbound",
-        "detail": "amneziawg",
+        "detail": "tuic",
         "inboundIds": [
           7,
           9

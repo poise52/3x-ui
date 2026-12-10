@@ -11,10 +11,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/inboundsummary"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/web/inboundsummary"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 )
 
 // GetInboundSummaries returns one compact row per owned inbound.
@@ -139,8 +139,7 @@ func inboundSummaryPresence(guid string) (map[string][]string, map[string][]stri
 
 func inboundSummaryTracksClients(protocol model.Protocol) bool {
 	switch protocol {
-	case model.VMESS, model.VLESS, model.Trojan, model.Shadowsocks, model.Hysteria, model.WireGuard,
-		model.MTProto, model.AmneziaWG, model.TUIC, model.MASQUE:
+	case model.VLESS, model.Hysteria, model.WireGuard, model.TUIC, model.MASQUE:
 		return true
 	default:
 		return false
@@ -234,16 +233,13 @@ func inboundSummaryMetadata(ib *model.Inbound) inboundsummary.Row {
 	_ = json.Unmarshal([]byte(ib.StreamSettings), &stream)
 	row.Network, row.Security = stream.Network, stream.Security
 	switch ib.Protocol {
-	case model.Shadowsocks, model.Tunnel, model.Mixed:
+	case model.Tunnel, model.Mixed:
 		var settings struct {
-			Network        string `json:"network"`
 			AllowedNetwork string `json:"allowedNetwork"`
 			UDP            bool   `json:"udp"`
 		}
 		_ = json.Unmarshal([]byte(ib.Settings), &settings)
 		switch ib.Protocol {
-		case model.Shadowsocks:
-			row.Network = settings.Network
 		case model.Tunnel:
 			row.Network = settings.AllowedNetwork
 		case model.Mixed:

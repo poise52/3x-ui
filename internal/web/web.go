@@ -19,30 +19,27 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgkern"
-	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgnet"
-	"github.com/mhsanaei/3x-ui/v3/internal/config"
-	"github.com/mhsanaei/3x-ui/v3/internal/eventbus"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/mtproto"
-	"github.com/mhsanaei/3x-ui/v3/internal/tuic"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/cronspec"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/sys"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/controller"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/job"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/locale"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/network"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service/discord"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service/email"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service/tgbot"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service/wechat"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/config"
+	"github.com/poise52/3x-ui/v3/internal/eventbus"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/tuic"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/util/cronspec"
+	"github.com/poise52/3x-ui/v3/internal/util/sys"
+	"github.com/poise52/3x-ui/v3/internal/web/controller"
+	"github.com/poise52/3x-ui/v3/internal/web/job"
+	"github.com/poise52/3x-ui/v3/internal/web/locale"
+	"github.com/poise52/3x-ui/v3/internal/web/middleware"
+	"github.com/poise52/3x-ui/v3/internal/web/network"
+	"github.com/poise52/3x-ui/v3/internal/web/runtime"
+	"github.com/poise52/3x-ui/v3/internal/web/service"
+	"github.com/poise52/3x-ui/v3/internal/web/service/discord"
+	"github.com/poise52/3x-ui/v3/internal/web/service/email"
+	"github.com/poise52/3x-ui/v3/internal/web/service/panel"
+	"github.com/poise52/3x-ui/v3/internal/web/service/tgbot"
+	"github.com/poise52/3x-ui/v3/internal/web/service/wechat"
+	"github.com/poise52/3x-ui/v3/internal/web/websocket"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 
 	"github.com/gin-contrib/gzip"
 	"github.com/gin-contrib/sessions"
@@ -323,8 +320,6 @@ const (
 	cadenceRealityWatch  = "@every 10m"
 	cadenceXrayRestart   = "@every 30s"
 	cadenceXrayTraffic   = "@every 5s"
-	cadenceMtproto       = "@every 10s"
-	cadenceAmneziaWG     = "@every 10s"
 	cadenceTuic          = "@every 10s"
 	cadenceClientIPScan  = "@every 10s"
 	cadenceNodeHeartbeat = "@every 5s"
@@ -361,16 +356,6 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 		time.Sleep(time.Second * 5)
 		_, _ = s.cron.AddJob(cadenceXrayTraffic, xrayTrafficJob)
 	}()
-
-	// Reconcile mtproto (mtg) sidecars and scrape their traffic
-	mtJob := job.NewMtprotoJob()
-	_, _ = s.cron.AddJob(cadenceMtproto, mtJob)
-	go gateDatabaseJob(mtJob).Run()
-
-	// Reconcile embedded AmneziaWG interfaces; traffic rides Xray's own stats
-	awgJob := job.NewAmneziaWGJob()
-	_, _ = s.cron.AddJob(cadenceAmneziaWG, awgJob)
-	go gateDatabaseJob(awgJob).Run()
 
 	tuicJob := job.NewTuicJob()
 	_, _ = s.cron.AddJob(cadenceTuic, tuicJob)
@@ -870,11 +855,6 @@ func (s *Server) stop(ctx context.Context, stopXray bool, stopTgBot bool) error 
 			logger.Warning("persist final TUIC traffic on shutdown failed:", err)
 			err2 = err
 		}
-		mtproto.GetManager().StopAll()
-		amneziawgnet.GetManager().StopAll()
-		job.NewAmneziaWGJob().FlushKernelTraffic()
-		amneziawgkern.GetManager().StopAll()
-		amneziawgnet.GetOutboundManager().StopAll()
 	}
 	if stopXray {
 		if err := s.xrayService.StopXrayFrom(service.XrayOriginPanelShutdown); err != nil && !errors.Is(err, service.ErrXrayNotRunning) {

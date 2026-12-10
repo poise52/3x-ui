@@ -6,8 +6,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/web/service"
 )
 
 const subscriptionFetchCursorLimit = 256

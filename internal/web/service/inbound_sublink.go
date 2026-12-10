@@ -3,9 +3,9 @@ package service
 import (
 	"sync"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
 )
 
 type SubLinkProvider interface {
@@ -117,11 +117,11 @@ func (s *InboundService) GetAllClientLinks(host string, email string) ([]string,
 		}
 	}
 
-	// WireGuard/AmneziaWG need peer keys and TUIC reads embedded client eligibility/credentials.
+	// WireGuard needs peer keys and TUIC reads embedded client eligibility/credentials.
 	var fullSettingsIDs []int
 	for _, ibId := range inboundIds {
 		m := metas[ibId]
-		if m != nil && (m.Protocol == model.WireGuard || m.Protocol == model.AmneziaWG || m.Protocol == model.TUIC) {
+		if m != nil && (m.Protocol == model.WireGuard || m.Protocol == model.TUIC) {
 			fullSettingsIDs = append(fullSettingsIDs, ibId)
 		}
 	}

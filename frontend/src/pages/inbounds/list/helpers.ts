@@ -54,10 +54,6 @@ export function commaNetworkLabel(raw: string): string {
   return parts.map(networkLabel).join(',');
 }
 
-export function shadowsocksNetworkLabel(settings: unknown): string {
-  return commaNetworkLabel(readSettings(settings).network || '');
-}
-
 export function tunnelNetworkLabel(settings: unknown): string {
   return commaNetworkLabel(readSettings(settings).allowedNetwork || '');
 }
@@ -83,14 +79,9 @@ export function readSettings(settings: unknown): {
 
 export function isInboundMultiUser(record: { protocol: string }): boolean {
   switch (record.protocol) {
-    case 'vmess':
     case 'vless':
-    case 'trojan':
-    case 'shadowsocks':
     case 'hysteria':
-    case 'mtproto':
     case 'wireguard':
-    case 'amneziawg':
     case 'tuic':
     case 'masque':
       return true;

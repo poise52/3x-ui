@@ -91,12 +91,12 @@ export default function ClientExternalLinksFields({
                         <Input
                           aria-label={
                             kind === 'link'
-                              ? 'vless:// · vmess:// · trojan:// · ss:// · hysteria2:// · wireguard://'
+                              ? 'vless:// · hysteria2:// · wireguard://'
                               : 'https://provider.example/sub/…'
                           }
                           placeholder={
                             kind === 'link'
-                              ? 'vless:// · vmess:// · trojan:// · ss:// · hysteria2:// · wireguard://'
+                              ? 'vless:// · hysteria2:// · wireguard://'
                               : 'https://provider.example/sub/…'
                           }
                         />

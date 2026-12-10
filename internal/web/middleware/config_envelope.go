@@ -10,7 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/util/wirecodec"
+	"github.com/poise52/3x-ui/v3/internal/util/wirecodec"
 )
 
 // maxDecodedConfigBytes caps a decompressed request body (defense in depth on

@@ -9,8 +9,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -34,12 +34,6 @@ func applyClientRecordMerge(row *model.ClientRecord, incoming *model.ClientRecor
 	}
 	if incoming.Auth != "" {
 		row.Auth = incoming.Auth
-	}
-	if incoming.Secret != "" {
-		row.Secret = incoming.Secret
-	}
-	if incoming.AdTag != "" {
-		row.AdTag = incoming.AdTag
 	}
 	row.Flow = incoming.Flow
 	if incoming.Security != "" {
@@ -725,7 +719,7 @@ func resolveTunnelClientOwners(tx *gorm.DB, deltas []inboundClientDelta, metaByI
 	linkChanges := make(map[int]map[string]bool)
 	for _, d := range deltas {
 		meta := metaByInbound[d.inboundId]
-		if meta.protocol != model.WireGuard && meta.protocol != model.AmneziaWG {
+		if meta.protocol != model.WireGuard {
 			continue
 		}
 		changes := linkChanges[d.inboundId]
@@ -769,7 +763,7 @@ func resolveTunnelClientOwners(tx *gorm.DB, deltas []inboundClientDelta, metaByI
 			Select("client_inbounds.client_id, inbounds.id AS inbound_id, inbounds.node_id, inbounds.protocol").
 			Joins("JOIN inbounds ON inbounds.id = client_inbounds.inbound_id").
 			Where("client_inbounds.client_id IN ? AND inbounds.protocol IN ?",
-				batch, []model.Protocol{model.WireGuard, model.AmneziaWG}).
+				batch, []model.Protocol{model.WireGuard}).
 			Scan(&links).Error; err != nil {
 			return nil, err
 		}

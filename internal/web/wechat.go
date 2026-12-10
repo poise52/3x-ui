@@ -1,6 +1,6 @@
 package web
 
-import "github.com/mhsanaei/3x-ui/v3/internal/web/job"
+import "github.com/poise52/3x-ui/v3/internal/web/job"
 
 func (s *Server) reloadWechatJobs() {
 	s.wechatScheduleMu.Lock()

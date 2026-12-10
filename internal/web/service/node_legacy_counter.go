@@ -8,8 +8,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/web/runtime"
 )
 
 var legacyCounterSeed = maphash.MakeSeed()
@@ -51,7 +51,7 @@ func legacyCounterDomains(snap *runtime.TrafficSnapshot, configured [][]model.Cl
 		tag, listen, origin                             string
 		protocol                                        model.Protocol
 		createdAt                                       int64
-		id, password, auth, secret, public, shared, sub string
+		id, password, auth, public, shared, sub string
 	}
 	samples := make(map[string]sample)
 	for slot, inbound := range snap.Inbounds {
@@ -67,7 +67,7 @@ func legacyCounterDomains(snap *runtime.TrafficSnapshot, configured [][]model.Cl
 			bindings[client.Email] = maphash.Comparable(legacyCounterSeed, binding{
 				inboundID: inbound.Id, port: inbound.Port, tag: inbound.Tag, listen: strings.TrimSpace(inbound.Listen),
 				origin: inbound.OriginNodeGuid, protocol: inbound.Protocol, createdAt: client.CreatedAt,
-				id: client.ID, password: client.Password, auth: client.Auth, secret: client.Secret,
+				id: client.ID, password: client.Password, auth: client.Auth,
 				public: client.PublicKey, shared: client.PreSharedKey, sub: client.SubID,
 			})
 		}

@@ -1,5 +1,4 @@
 export const keys = {
-  sponsors: () => ['sponsors'] as const,
   server: {
     status: () => ['server', 'status'] as const,
     networkInterfaces: () => ['server', 'networkInterfaces'] as const,
@@ -36,7 +35,6 @@ export const keys = {
     badge: (id: number, category: string, page: number, revision: string) =>
       ['inbounds', 'badge', id, category, page, revision] as const,
     options: () => ['inbounds', 'options'] as const,
-    amneziawgKernelReadiness: () => ['inbounds', 'amneziawgKernelReadiness'] as const,
   },
   clients: {
     root: () => ['clients'] as const,

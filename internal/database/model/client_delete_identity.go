@@ -18,7 +18,7 @@ func (c *ClientRecord) ClientDeleteIdentity() string {
 
 // ClientDeleteVersion additionally binds the receiver's own protocol credentials.
 func (c *ClientRecord) ClientDeleteVersion() string {
-	fields := []string{c.ClientDeleteIdentity(), c.UUID, c.Password, c.Auth, c.Secret, c.PublicKey, c.PreSharedKey}
+	fields := []string{c.ClientDeleteIdentity(), c.UUID, c.Password, c.Auth, c.PublicKey, c.PreSharedKey}
 	var devices []string
 	for _, device := range c.WireguardDevices {
 		devices = append(devices, device.PublicKey)

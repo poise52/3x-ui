@@ -147,36 +147,16 @@ export class DBInbound {
     this.total = NumberFormatter.toFixed(gb * SizeFormatter.ONE_GB, 0);
   }
 
-  get isVMess() {
-    return this.protocol === Protocols.VMESS;
-  }
-
   get isVLess() {
     return this.protocol === Protocols.VLESS;
-  }
-
-  get isTrojan() {
-    return this.protocol === Protocols.TROJAN;
-  }
-
-  get isSS() {
-    return this.protocol === Protocols.SHADOWSOCKS;
   }
 
   get isMixed() {
     return this.protocol === Protocols.MIXED;
   }
 
-  get isHTTP() {
-    return this.protocol === Protocols.HTTP;
-  }
-
   get isWireguard() {
     return this.protocol === Protocols.WIREGUARD;
-  }
-
-  get isAmneziawg() {
-    return this.protocol === Protocols.AMNEZIAWG;
   }
 
   get isHysteria() {

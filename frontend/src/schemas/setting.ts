@@ -195,7 +195,6 @@ export const AllSettingFieldsSchema = z
     hasLdapPassword: z.boolean().optional(),
     hasApiToken: z.boolean().optional(),
     hasWarpSecret: z.boolean().optional(),
-    hasNordSecret: z.boolean().optional(),
     hasSmtpPassword: z.boolean().optional(),
     hasDiscordBotToken: z.boolean().optional(),
     discordBotEnable: z.boolean().optional(),

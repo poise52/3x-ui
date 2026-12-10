@@ -6,15 +6,10 @@ import type {
 } from '@/schemas/forms/inbound-form';
 import type { InboundSettings } from '@/schemas/protocols/inbound';
 import {
-  AmneziawgClientSchema,
   HysteriaClientSchema,
   MasqueClientSchema,
-  MtprotoClientSchema,
-  ShadowsocksClientSchema,
-  TrojanClientSchema,
   TuicClientSchema,
   VlessClientSchema,
-  VmessClientSchema,
   WireguardClientSchema,
 } from '@/schemas/protocols/inbound';
 import type { StreamSettings } from '@/schemas/api/inbound';
@@ -277,20 +272,10 @@ function clientSchemaForProtocol(protocol: string): z.ZodType | null {
   switch (protocol) {
     case 'vless':
       return VlessClientSchema;
-    case 'vmess':
-      return VmessClientSchema;
-    case 'trojan':
-      return TrojanClientSchema;
-    case 'shadowsocks':
-      return ShadowsocksClientSchema;
     case 'hysteria':
       return HysteriaClientSchema;
     case 'wireguard':
       return WireguardClientSchema;
-    case 'mtproto':
-      return MtprotoClientSchema;
-    case 'amneziawg':
-      return AmneziawgClientSchema;
     case 'tuic':
       return TuicClientSchema;
     case 'masque':
@@ -393,7 +378,7 @@ export function formValuesToWirePayload(
     protocol: values.protocol,
     settings: JSON.stringify(settingsPruned),
     streamSettings: streamPruned ? JSON.stringify(streamPruned) : '',
-    // mtproto is mtg-served, not Xray, so sniffing never applies — emit empty
+    // amneziawg is not Xray-served, so sniffing never applies — emit empty
     // rather than the default { enabled: false } so the row carries no sniffing.
     sniffing: canEnableSniffing({ protocol: values.protocol })
       ? JSON.stringify(normalizeSniffing(values.sniffing))

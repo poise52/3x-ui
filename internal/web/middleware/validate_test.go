@@ -9,12 +9,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
+	"github.com/poise52/3x-ui/v3/internal/web/entity"
 )
 
 type sampleBody struct {
 	Port     int    `json:"port" form:"port" validate:"gte=1,lte=65535"`
-	Protocol string `json:"protocol" form:"protocol" validate:"required,oneof=vmess vless trojan"`
+	Protocol string `json:"protocol" form:"protocol" validate:"required,oneof=vless hysteria mixed"`
 	Tag      string `json:"tag" form:"tag"`
 }
 
@@ -167,7 +167,7 @@ func TestBindAndValidateInto_PreservesPrePopulatedFields(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/submit",
-		strings.NewReader(`{"port":443,"protocol":"trojan","tag":"inbound-443"}`))
+		strings.NewReader(`{"port":443,"protocol":"vless","tag":"inbound-443"}`))
 	req.Header.Set("Content-Type", "application/json")
 	r.ServeHTTP(rec, req)
 

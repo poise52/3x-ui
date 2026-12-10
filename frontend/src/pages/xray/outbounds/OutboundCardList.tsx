@@ -148,9 +148,7 @@ export default function OutboundCardList({
                 <span className="tag-name">{record.tag}</span>
               </Tooltip>
               <Tag color="green">{record.protocol}</Tag>
-              {[Protocols.VMess, Protocols.VLESS, Protocols.Trojan, Protocols.Shadowsocks].includes(
-                record.protocol as never,
-              ) && (
+              {record.protocol === Protocols.VLESS && (
                 <>
                   <Tag>{record.streamSettings?.network}</Tag>
                   {showSecurity(record.streamSettings?.security) && (

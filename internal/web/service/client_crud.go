@@ -3,12 +3,10 @@ package service
 import (
 	"cmp"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
-	"net/netip"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -20,15 +18,15 @@ import (
 	"github.com/google/uuid"
 	"github.com/mattn/go-sqlite3"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/inboundmove"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/tuic"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/random"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/inboundmove"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/tuic"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/util/random"
+	"github.com/poise52/3x-ui/v3/internal/web/runtime"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -289,9 +287,6 @@ func (s *ClientService) CreateWithContext(ctx context.Context, inboundSvc *Inbou
 		if client.Auth == "" {
 			client.Auth = existing.Auth
 		}
-		if client.Secret == "" {
-			client.Secret = existing.Secret
-		}
 	}
 
 	if client.SubID != "" {
@@ -311,7 +306,7 @@ func (s *ClientService) CreateWithContext(ctx context.Context, inboundSvc *Inbou
 	adds := make([]*model.Inbound, 0, len(payload.InboundIds))
 	prepared := make(map[int]model.Client, len(payload.InboundIds))
 	for _, ibId := range payload.InboundIds {
-		inbound, getErr := getInboundForClientPreparation(ibId, client.Secret == "")
+		inbound, getErr := getInboundForClientPreparation(ibId)
 		if getErr != nil {
 			return false, fmt.Errorf("inbound %d: %w", ibId, getErr)
 		}
@@ -322,13 +317,6 @@ func (s *ClientService) CreateWithContext(ctx context.Context, inboundSvc *Inbou
 		propagateMintedCredentials(&client, clientForInbound)
 		if ips, ok := client.AllowedIPsByInbound[ibId]; ok {
 			clientForInbound.AllowedIPs = ips
-		} else if !addressesFitAmneziaWGInbound(clientForInbound.AllowedIPs, inbound) {
-			// Clear foreign-subnet AllowedIPs so defaultAmneziaWGClients allocates
-			// a fresh routable peer address for this inbound.
-			clientForInbound.AllowedIPs = nil
-		}
-		if err := validateAmneziaWGClientWrite(inbound, []model.Client{clientForInbound}, ""); err != nil {
-			return false, fmt.Errorf("inbound %d: %w", ibId, err)
 		}
 		settingsPayload, mErr := json.Marshal(map[string][]model.Client{"clients": {clientForInbound}})
 		if mErr != nil {
@@ -447,7 +435,7 @@ func (s *ClientService) createMixedInboundBatches(inboundSvc *InboundService, cl
 }
 
 func isTunnelCreateProtocol(protocol model.Protocol) bool {
-	return protocol == model.WireGuard || protocol == model.AmneziaWG
+	return protocol == model.WireGuard
 }
 
 func isCreateBatchConstraint(err error) bool {
@@ -525,9 +513,6 @@ func (s *ClientService) createBatchedNonTunnel(inboundSvc *InboundService, clien
 			if client.Auth == "" {
 				client.Auth = existing.Auth
 			}
-			if client.Secret == "" {
-				client.Secret = existing.Secret
-			}
 		}
 
 		if client.SubID != "" {
@@ -589,7 +574,6 @@ func (s *ClientService) createBatchedNonTunnel(inboundSvc *InboundService, clien
 				clientForInbound.ID = cmp.Or(existing.UUID, clientForInbound.ID)
 				clientForInbound.Password = cmp.Or(existing.Password, clientForInbound.Password)
 				clientForInbound.Auth = cmp.Or(existing.Auth, clientForInbound.Auth)
-				clientForInbound.Secret = cmp.Or(existing.Secret, clientForInbound.Secret)
 			}
 			if err := s.fillProtocolDefaultsWithIdx(&clientForInbound, ib, idx); err != nil {
 				if batch == nil {
@@ -624,9 +608,6 @@ func (s *ClientService) createBatchedNonTunnel(inboundSvc *InboundService, clien
 					continue
 				}
 				ssMethod := ""
-				if ib.Protocol == model.Shadowsocks {
-					ssMethod = idx.topMethod
-				}
 				encoded, sp, mErr := marshalClientWire(finalClient, ssMethod, now)
 				if mErr != nil {
 					errs = append(errs, fmt.Errorf("inbound %d: %w", ibId, mErr))
@@ -675,9 +656,6 @@ func (s *ClientService) createBatchedNonTunnel(inboundSvc *InboundService, clien
 				continue
 			}
 			ssMethod := ""
-			if ib.Protocol == model.Shadowsocks {
-				ssMethod = doc.topString("method")
-			}
 			encoded, _, mErr := marshalClientWire(finalClient, ssMethod, now)
 			if mErr != nil {
 				errs = append(errs, fmt.Errorf("inbound %d: %w", ibId, mErr))
@@ -798,8 +776,6 @@ func (s *ClientService) createBatchedNonTunnel(inboundSvc *InboundService, clien
 			var out inboundApplyOutcome
 			if !push {
 				out.needRestart = true
-			} else if wp.inbound.Protocol == model.MTProto {
-				inboundSvc.applyLocalMtproto(wp.inbound.Id)
 			} else if wp.inbound.Protocol == model.TUIC {
 				inboundSvc.applyLocalTuic(wp.inbound.Id)
 			} else if wp.client.Enable {
@@ -861,15 +837,10 @@ func (s *ClientService) queueBatchedNodeCreates(inboundSvc *InboundService, batc
 
 // getInboundForClientPreparation returns the settings blob only for protocols
 // that need it to prepare the client before any writes.
-func getInboundForClientPreparation(id int, generateSecret bool) (*model.Inbound, error) {
-	protocolsWithSettings := []model.Protocol{model.Shadowsocks, model.AmneziaWG}
-	if generateSecret {
-		protocolsWithSettings = append(protocolsWithSettings, model.MTProto)
-	}
+func getInboundForClientPreparation(id int) (*model.Inbound, error) {
 	var inbound model.Inbound
 	if err := database.GetDB().Select(
-		"id, node_id, protocol, enable, listen, CASE WHEN protocol IN ? THEN settings ELSE '' END AS settings",
-		protocolsWithSettings,
+		"id, node_id, protocol, enable, listen, '' AS settings",
 	).First(&inbound, id).Error; err != nil {
 		return nil, err
 	}
@@ -1075,13 +1046,7 @@ func (s *ClientService) fillProtocolDefaults(c *model.Client, ib *model.Inbound)
 	return s.fillProtocolDefaultsAgainstExisting(c, ib, nil)
 }
 
-func (s *ClientService) fillProtocolDefaultsWithIdx(c *model.Client, ib *model.Inbound, idx *fastSettingsIndex) error {
-	if idx != nil && ib.Protocol == model.Shadowsocks {
-		if c.Password == "" || !validShadowsocksClientKey(idx.topMethod, c.Password) {
-			c.Password = randomShadowsocksClientKey(idx.topMethod)
-		}
-		return nil
-	}
+func (s *ClientService) fillProtocolDefaultsWithIdx(c *model.Client, ib *model.Inbound, _ *fastSettingsIndex) error {
 	return s.fillProtocolDefaults(c, ib)
 }
 
@@ -1097,26 +1062,17 @@ func (s *ClientService) fillProtocolDefaultsAgainstExisting(c *model.Client, ib 
 				return err
 			}
 		}
-	case model.VMESS, model.VLESS:
+	case model.VLESS:
 		if c.ID == "" {
 			c.ID = uuid.NewString()
 		}
-	case model.Trojan, model.MASQUE:
+	case model.MASQUE:
 		if c.Password == "" {
 			c.Password = strings.ReplaceAll(uuid.NewString(), "-", "")
-		}
-	case model.Shadowsocks:
-		method := shadowsocksMethodFromSettings(ib.Settings)
-		if c.Password == "" || !validShadowsocksClientKey(method, c.Password) {
-			c.Password = randomShadowsocksClientKey(method)
 		}
 	case model.Hysteria:
 		if c.Auth == "" {
 			c.Auth = strings.ReplaceAll(uuid.NewString(), "-", "")
-		}
-	case model.MTProto:
-		if c.Secret == "" {
-			c.Secret = model.GenerateFakeTLSSecret(mtprotoDomainFromSettings(ib.Settings))
 		}
 	case model.TUIC:
 		if err := tuic.ValidateRelayEmail(c.Email); err != nil {
@@ -1132,161 +1088,11 @@ func (s *ClientService) fillProtocolDefaultsAgainstExisting(c *model.Client, ib 
 	return nil
 }
 
-// defaultMtprotoDomain is the FakeTLS fronting domain used when an mtproto
-// inbound carries no fakeTlsDomain of its own; it mirrors the frontend default.
-const defaultMtprotoDomain = "www.cloudflare.com"
-
-// mtprotoDomainFromSettings returns the inbound-level FakeTLS domain, falling
-// back to the default when unset, so a generated client secret always fronts a
-// real hostname.
-func mtprotoDomainFromSettings(settings string) string {
-	domain := ""
-	if settings != "" {
-		if d, _, ok := scanTopLevelStringFields(settings, "fakeTlsDomain", ""); ok {
-			domain = d
-		} else {
-			var m map[string]any
-			if err := json.Unmarshal([]byte(settings), &m); err == nil {
-				domain, _ = m["fakeTlsDomain"].(string)
-			}
-		}
-	}
-	domain = strings.TrimSpace(domain)
-	if domain == "" {
-		return defaultMtprotoDomain
-	}
-	return domain
-}
-
 func clientWithInboundFlow(c model.Client, ib *model.Inbound) model.Client {
 	if c.Flow != "" && (ib.DisableFlow || !inboundCanEnableTlsFlow(string(ib.Protocol), ib.StreamSettings, ib.Settings)) {
 		c.Flow = ""
 	}
 	return c
-}
-
-func shadowsocksMethodFromSettings(settings string) string {
-	if method, _, ok := scanTopLevelStringFields(settings, "method", ""); ok {
-		return method
-	}
-	method, _ := settingsField(settings, "method").(string)
-	return method
-}
-
-func randomShadowsocksClientKey(method string) string {
-	if n := shadowsocksKeyBytes(method); n > 0 {
-		return random.Base64Bytes(n)
-	}
-	return strings.ReplaceAll(uuid.NewString(), "-", "")
-}
-
-func validShadowsocksClientKey(method, key string) bool {
-	n := shadowsocksKeyBytes(method)
-	if n == 0 {
-		return key != ""
-	}
-	decoded, err := base64.StdEncoding.DecodeString(key)
-	if err != nil {
-		return false
-	}
-	return len(decoded) == n
-}
-
-func shadowsocksKeyBytes(method string) int {
-	switch method {
-	case "2022-blake3-aes-128-gcm":
-		return 16
-	case "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305":
-		return 32
-	}
-	return 0
-}
-
-// validateShadowsocks2022Inbound refuses a method or server key xray-core cannot
-// build an inbound from: the core then does not start at all.
-func validateShadowsocks2022Inbound(protocol model.Protocol, settings string) error {
-	if protocol != model.Shadowsocks {
-		return nil
-	}
-	var parsed struct {
-		Method   string `json:"method"`
-		Password string `json:"password"`
-	}
-	if json.Unmarshal([]byte(settings), &parsed) != nil {
-		return nil
-	}
-	n := xray.Shadowsocks2022KeyBytes(parsed.Method)
-	if n == 0 {
-		return nil
-	}
-	if xray.Shadowsocks2022NoMultiUser(parsed.Method) {
-		return common.NewErrorf("shadowsocks inbound method %s does not support multiple users, use a 2022-blake3-aes method", parsed.Method)
-	}
-	if !xray.ValidShadowsocks2022Key(parsed.Method, parsed.Password) {
-		return common.NewErrorf("shadowsocks inbound password: %s needs a %d-byte key, base64 encoded", parsed.Method, n)
-	}
-	return nil
-}
-
-// normalizeShadowsocksClientKeys rewrites any Shadowsocks-2022 client password
-// whose decoded length no longer matches settings.method, which happens after the
-// inbound method is switched between ciphers of different key sizes (e.g.
-// aes-256↔aes-128). A wrong-length uPSK makes xray reject the user, so the link
-// fails to connect; regenerating restores a valid key (clients must re-fetch).
-// Non-Shadowsocks / legacy-SS settings pass through unchanged.
-func normalizeShadowsocksClientKeys(settings string) (string, bool) {
-	method := shadowsocksMethodFromSettings(settings)
-	if shadowsocksKeyBytes(method) == 0 {
-		return settings, false
-	}
-	return rewriteSettingsClients(settings, func(clients []any) bool {
-		return regenerateMismatchedShadowsocksKeys(method, clients)
-	})
-}
-
-func regenerateMismatchedShadowsocksKeys(method string, clients []any) bool {
-	if shadowsocksKeyBytes(method) == 0 {
-		return false
-	}
-	changed := false
-	for i := range clients {
-		c, ok := clients[i].(map[string]any)
-		if !ok {
-			continue
-		}
-		if pw, _ := c["password"].(string); validShadowsocksClientKey(method, pw) {
-			continue
-		}
-		c["password"] = randomShadowsocksClientKey(method)
-		changed = true
-	}
-	return changed
-}
-
-func applyShadowsocksClientMethod(clients []any, settings map[string]any) {
-	method, _ := settings["method"].(string)
-	is2022 := strings.HasPrefix(method, "2022-blake3-")
-	for i := range clients {
-		cm, ok := clients[i].(map[string]any)
-		if !ok {
-			continue
-		}
-		if is2022 {
-			if _, hasKey := cm["method"]; hasKey {
-				delete(cm, "method")
-				clients[i] = cm
-			}
-			continue
-		}
-		if method == "" {
-			continue
-		}
-		if existing, _ := cm["method"].(string); existing != "" {
-			continue
-		}
-		cm["method"] = method
-		clients[i] = cm
-	}
 }
 
 func (s *ClientService) Update(inboundSvc *InboundService, id int, updated model.Client, limitHwid int, inboundFilter ...int) (bool, error) {
@@ -1401,9 +1207,6 @@ func (s *ClientService) update(inboundSvc *InboundService, id int, updated model
 	if updated.Auth == "" {
 		updated.Auth = existing.Auth
 	}
-	if updated.Secret == "" {
-		updated.Secret = existing.Secret
-	}
 
 	// A client the quota loop switched off comes back on when this update
 	// restores a usable window, as BulkAdjust already does on a renewal (#5619).
@@ -1475,7 +1278,7 @@ func (s *ClientService) update(inboundSvc *InboundService, id int, updated model
 		var inbound *model.Inbound
 		var getErr error
 		if requestedFlow == "" {
-			inbound, getErr = getInboundForClientPreparation(ibId, updated.Secret == "")
+			inbound, getErr = getInboundForClientPreparation(ibId)
 		} else {
 			inbound, getErr = inboundSvc.GetInbound(ibId)
 		}
@@ -1504,27 +1307,13 @@ func (s *ClientService) update(inboundSvc *InboundService, id int, updated model
 		clientForInbound.Flow = requestedFlow
 		if ips, ok := updated.AllowedIPsByInbound[ibId]; ok {
 			clientForInbound.AllowedIPs = ips
-		} else if tunnelCount > 1 && (inbound.Protocol == model.WireGuard || inbound.Protocol == model.AmneziaWG) {
+		} else if tunnelCount > 1 && inbound.Protocol == model.WireGuard {
 			// One shared peer field set cannot describe several peers: broadcast
 			// it and they all end up with the same keys and tunnel address.
 			clientForInbound.AllowedIPs = nil
 			clientForInbound.PrivateKey = ""
 			clientForInbound.PublicKey = ""
 			clientForInbound.PreSharedKey = ""
-		} else if !addressesFitAmneziaWGInbound(clientForInbound.AllowedIPs, inbound) {
-			// A single shared AllowedIPs field (the common case for a caller
-			// that never sends AllowedIPsByInbound) must never overwrite an
-			// inbound it doesn't belong to -- e.g. a client attached to both
-			// wg and awg saving its wg-labeled address would otherwise get
-			// that same address silently written into the awg peer config
-			// too. Clearing it here makes UpdateInboundClient's own
-			// empty-AllowedIPs carry-forward (see its WireGuard/AmneziaWG
-			// branch) preserve THIS inbound's existing, correct value
-			// instead.
-			clientForInbound.AllowedIPs = nil
-		}
-		if err := validateAmneziaWGClientWrite(inbound, []model.Client{clientForInbound}, existing.Email); err != nil {
-			return false, fmt.Errorf("inbound %d: %w", ibId, err)
 		}
 		settingsPayload, mErr := json.Marshal(map[string][]model.Client{"clients": {clientWithInboundFlow(clientForInbound, inbound)}})
 		if mErr != nil {
@@ -1576,7 +1365,6 @@ func (s *ClientService) update(inboundSvc *InboundService, id int, updated model
 				"uuid":                 merged.UUID,
 				"password":             merged.Password,
 				"auth":                 merged.Auth,
-				"secret":               merged.Secret,
 				"flow":                 merged.Flow,
 				"security":             merged.Security,
 				"client_host_rule_ids": model.EncodeClientHostRuleIds(merged.ClientHostRuleIds),
@@ -1641,15 +1429,6 @@ func (s *ClientService) update(inboundSvc *InboundService, id int, updated model
 			UpdateColumn("wg_forwarded_ports", updated.ForwardedPortsSpec()).Error; err != nil {
 			return needRestart, err
 		}
-	}
-
-	// Same shape as the group write above: SyncInbound keeps a stored ad-tag
-	// when the incoming settings carry none, so clearing the override must be
-	// applied here, where the editor always round-trips the field.
-	if err := database.GetDB().Model(&model.ClientRecord{}).
-		Where("id = ?", id).
-		UpdateColumn("ad_tag", updated.AdTag).Error; err != nil {
-		return needRestart, err
 	}
 
 	// nil preserves the stored binding, empty clears it.
@@ -1735,7 +1514,7 @@ func (s *ClientService) updateBatchedNonTunnel(
 		for _, ibId := range inboundIds {
 			ib := inboundsByID[ibId]
 			idx := idxByID[ibId]
-			if ib == nil || ib.NodeID != nil || ib.Protocol == model.WireGuard || ib.Protocol == model.AmneziaWG || idx == nil || !idx.canSplice() {
+			if ib == nil || ib.NodeID != nil || ib.Protocol == model.WireGuard || idx == nil || !idx.canSplice() {
 				return errFallbackSlowPath
 			}
 			if _, found := idx.findFoldIndex(existing.Email); !found {
@@ -1796,9 +1575,6 @@ func (s *ClientService) updateBatchedNonTunnel(
 			}
 
 			ssMethod := ""
-			if ib.Protocol == model.Shadowsocks {
-				ssMethod = idx.topMethod
-			}
 			encoded, newSpan, mErr := marshalClientWire(clientForInbound, ssMethod, nowMs)
 			if mErr != nil {
 				return mErr
@@ -1909,7 +1685,6 @@ func (s *ClientService) updateBatchedNonTunnel(
 		recCols := map[string]any{
 			"reverse":    reverseStr,
 			"group_name": strings.TrimSpace(updated.Group),
-			"ad_tag":     updated.AdTag,
 			"enable":     updated.Enable,
 			"updated_at": nowMs,
 		}
@@ -1941,8 +1716,7 @@ func (s *ClientService) updateBatchedNonTunnel(
 		if !wp.changed && (!wasTrafficDisabled || !wp.newClient.Enable) {
 			continue
 		}
-		if wp.inbound.Protocol != model.MTProto &&
-			wp.inbound.Protocol != model.TUIC &&
+		if wp.inbound.Protocol != model.TUIC &&
 			wp.oldClient.Enable && wp.newClient.Enable &&
 			wp.oldClient.Reverse == nil && wp.newClient.Reverse == nil &&
 			!wasTrafficDisabled &&
@@ -1970,8 +1744,6 @@ func (s *ClientService) updateBatchedNonTunnel(
 		var out inboundApplyOutcome
 		if !push {
 			out.needRestart = true
-		} else if wp.inbound.Protocol == model.MTProto {
-			inboundSvc.applyLocalMtproto(wp.inbound.Id)
 		} else if wp.inbound.Protocol == model.TUIC {
 			inboundSvc.applyLocalTuic(wp.inbound.Id)
 		} else {
@@ -2181,52 +1953,9 @@ func tunnelInboundCount(inboundIds []int) (int64, error) {
 	}
 	var n int64
 	err := database.GetDB().Model(&model.Inbound{}).
-		Where("id IN ? AND protocol IN ?", inboundIds, []model.Protocol{model.WireGuard, model.AmneziaWG}).
+		Where("id IN ? AND protocol = ?", inboundIds, model.WireGuard).
 		Count(&n).Error
 	return n, err
-}
-
-// addressesFitAmneziaWGInbound reports whether every entry in addrs falls
-// inside ib's own configured subnet(s). AmneziaWG only: its kernel interface
-// Address is exactly that subnet, so an address inherited from elsewhere (an
-// identity attached to a WireGuard inbound first, say) produces a peer that
-// can never connect -- Attach allocates fresh instead.
-func addressesFitAmneziaWGInbound(addrs []string, ib *model.Inbound) bool {
-	if ib.Protocol != model.AmneziaWG || len(addrs) == 0 {
-		return true
-	}
-	v4Base, v6Base, err := defaultAmneziaWGSubnetBases(ib.Settings)
-	if err != nil {
-		return false
-	}
-	bases := make([]netip.Prefix, 0, 2)
-	for _, base := range []string{v4Base, v6Base} {
-		if base == "" {
-			continue
-		}
-		prefix, pErr := netip.ParsePrefix(base)
-		if pErr != nil {
-			return false
-		}
-		bases = append(bases, prefix)
-	}
-	for _, a := range addrs {
-		host := wireguardHostAddr(a)
-		if !host.IsValid() {
-			return false
-		}
-		fits := false
-		for _, prefix := range bases {
-			if prefix.Contains(host) {
-				fits = true
-				break
-			}
-		}
-		if !fits {
-			return false
-		}
-	}
-	return true
 }
 
 func propagateMintedCredentials(dst *model.Client, src model.Client) {
@@ -2238,9 +1967,6 @@ func propagateMintedCredentials(dst *model.Client, src model.Client) {
 	}
 	if dst.Auth == "" {
 		dst.Auth = src.Auth
-	}
-	if dst.Secret == "" {
-		dst.Secret = src.Secret
 	}
 	propagateMintedDeviceCredentials(dst.WireguardDevices, src.WireguardDevices)
 }
@@ -2331,9 +2057,6 @@ func (s *ClientService) attachRecord(inboundSvc *InboundService, existing *model
 		// would let a node-reported client choose ports on this host.
 		copyClient.ForwardedPorts = nil
 		prepareWireguardDeviceAddresses(&copyClient, inbound)
-		if !addressesFitAmneziaWGInbound(copyClient.AllowedIPs, inbound) {
-			copyClient.AllowedIPs = nil
-		}
 		if err := s.fillAttachProtocolDefaults(&copyClient, inbound); err != nil {
 			return false, fmt.Errorf("inbound %d: %w", ibId, err)
 		}
@@ -2377,7 +2100,7 @@ func (s *ClientService) attachBatchedNonTunnel(inboundSvc *InboundService, clien
 			if ib == nil {
 				return fmt.Errorf("inbound %d: %w", ibId, gorm.ErrRecordNotFound)
 			}
-			if ib.NodeID != nil || ib.Protocol == model.WireGuard || ib.Protocol == model.AmneziaWG {
+			if ib.NodeID != nil || ib.Protocol == model.WireGuard {
 				return errFallbackSlowPath
 			}
 		}
@@ -2431,9 +2154,6 @@ func (s *ClientService) attachBatchedNonTunnel(inboundSvc *InboundService, clien
 					continue
 				}
 				ssMethod := ""
-				if ib.Protocol == model.Shadowsocks {
-					ssMethod = idx.topMethod
-				}
 				encoded, sp, mErr := marshalClientWire(finalClient, ssMethod, nowMs)
 				if mErr != nil {
 					errs = append(errs, fmt.Errorf("inbound %d: %w", ibId, mErr))
@@ -2481,9 +2201,6 @@ func (s *ClientService) attachBatchedNonTunnel(inboundSvc *InboundService, clien
 				continue
 			}
 			ssMethod := ""
-			if ib.Protocol == model.Shadowsocks {
-				ssMethod = doc.topString("method")
-			}
 			encoded, _, mErr := marshalClientWire(finalClient, ssMethod, nowMs)
 			if mErr != nil {
 				errs = append(errs, fmt.Errorf("inbound %d: %w", ibId, mErr))
@@ -2565,8 +2282,6 @@ func (s *ClientService) attachBatchedNonTunnel(inboundSvc *InboundService, clien
 			var out inboundApplyOutcome
 			if !push {
 				out.needRestart = true
-			} else if wp.inbound.Protocol == model.MTProto {
-				inboundSvc.applyLocalMtproto(wp.inbound.Id)
 			} else if wp.inbound.Protocol == model.TUIC {
 				inboundSvc.applyLocalTuic(wp.inbound.Id)
 			} else if wp.client.Enable && trafficEnabled {

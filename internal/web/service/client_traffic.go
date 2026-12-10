@@ -4,11 +4,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 
 	"gorm.io/gorm"
 )
@@ -125,7 +125,6 @@ func (s *ClientService) BulkResetTrafficWithRestart(inboundSvc *InboundService, 
 	if err != nil {
 		return 0, false, err
 	}
-	inboundSvc.resetMtprotoClientQuotas(cleanEmails)
 	inboundSvc.deliverNodeResetsNow(resetNodes)
 	needRestart := false
 	// After the zeroing, as in ResetTrafficByEmail: enabling a still-depleted
@@ -151,16 +150,15 @@ func (s *ClientService) BulkResetTrafficWithRestart(inboundSvc *InboundService, 
 
 func (s *ClientService) ResetAllClientTraffics(inboundSvc *InboundService, id int) (bool, error) {
 	var resetNodes []int
-	var resetEmails, restore []string
+	var restore []string
 	err := submitTrafficWrite(func() error {
 		var inner error
-		resetEmails, restore, resetNodes, inner = s.resetAllClientTrafficsLocked(id)
+		_, restore, resetNodes, inner = s.resetAllClientTrafficsLocked(id)
 		return inner
 	})
 	if err != nil {
 		return false, err
 	}
-	inboundSvc.resetMtprotoClientQuotas(resetEmails)
 	inboundSvc.deliverNodeResetsNow(resetNodes)
 	needRestart := false
 	if len(restore) > 0 {
@@ -283,7 +281,6 @@ func (s *ClientService) ResetAllTraffics() (bool, error) {
 		return false, err
 	}
 	inbounds := &InboundService{}
-	inbounds.resetAllMtprotoQuotas()
 	inbounds.deliverNodeResetsNow(resetNodes)
 	needRestart := false
 	if len(restore) > 0 {

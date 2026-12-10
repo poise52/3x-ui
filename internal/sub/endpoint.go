@@ -4,7 +4,7 @@ import (
 	"encoding/base64"
 	"strings"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
 )
 
 // ShareEndpoint is one render target for a subscription link: the address/port
@@ -83,13 +83,6 @@ func applyEndpointTLSParams(e ShareEndpoint, params map[string]string, security 
 	}
 }
 
-// applyEndpointTLSObj is applyEndpointTLSParams for the VMess base64-JSON form.
-func applyEndpointTLSObj(e ShareEndpoint, obj map[string]any, security string) {
-	if e.ep != nil {
-		applyExternalProxyTLSObj(e.ep, obj, security)
-	}
-}
-
 // dropBaseRealityParams removes the parameters that only mean something on a
 // reality link once a host forces the endpoint to plain TLS or no TLS.
 func dropBaseRealityParams(params map[string]string, baseSecurity, securityToApply string) {
@@ -156,33 +149,4 @@ func appendHappServerDescription(remark, desc string) string {
 	}
 	encoded := base64.StdEncoding.EncodeToString([]byte(desc))
 	return remark + "?serverDescription=" + encoded
-}
-
-// buildEndpointVmessLinks renders one VMess base64-JSON link per endpoint.
-func (s *SubService) buildEndpointVmessLinks(eps []ShareEndpoint, baseObj map[string]any, inbound *model.Inbound, email string, transport string) string {
-	var links strings.Builder
-	for index, e := range eps {
-		securityToApply, _ := baseObj["tls"].(string)
-		if e.ForceTls != "same" {
-			securityToApply = e.ForceTls
-		}
-		newObj := cloneVmessShareObj(baseObj, e.ForceTls)
-		newObj["ps"] = s.endpointRemark(inbound, email, e.ep, transport)
-		newObj["add"] = e.Address
-		newObj["port"] = e.Port
-		if e.ForceTls != "same" {
-			newObj["tls"] = e.ForceTls
-		}
-		if e.ServerDescription != "" {
-			newObj["serverDescription"] = e.ServerDescription
-		}
-		applyEndpointTLSObj(e, newObj, securityToApply)
-		applyEndpointHostPathObj(e, newObj)
-		applyEndpointFinalMaskObj(e, newObj)
-		if index > 0 {
-			links.WriteString("\n")
-		}
-		links.WriteString(buildVmessLink(newObj))
-	}
-	return links.String()
 }

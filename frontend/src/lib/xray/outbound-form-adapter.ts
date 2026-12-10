@@ -1,7 +1,6 @@
 import { flattenXhttpExtra } from '@/schemas/protocols/stream/xhttp';
 import { liftLegacyXDriveService } from '@/schemas/protocols/stream/xdrive';
 import { OutboundDomainStrategySchema } from '@/schemas/protocols/outbound';
-import { AmneziaWGOutboundSettingsSchema } from '@/schemas/protocols/outbound';
 import { canEnableTlsFlow } from '@/lib/xray/protocol-capabilities';
 import {
   dropEmptyFinalMask,
@@ -12,7 +11,6 @@ import type { Sniffing, SniffingDest } from '@/schemas/primitives';
 import type { OutboundDomainStrategy } from '@/schemas/protocols/outbound';
 
 import type {
-  AmneziaWGOutboundFormSettings,
   BlackholeOutboundFormSettings,
   DnsOutboundFormSettings,
   DnsRuleForm,
@@ -26,10 +24,7 @@ import type {
   OutboundFormSettings,
   OutboundFormValues,
   OutboundStreamFormValues,
-  ShadowsocksOutboundFormSettings,
-  TrojanOutboundFormSettings,
   VlessOutboundFormSettings,
-  VmessOutboundFormSettings,
   WireguardOutboundFormPeer,
   WireguardOutboundFormSettings,
 } from '@/schemas/forms/outbound-form';
@@ -124,22 +119,6 @@ function sniffingFromWire(raw: unknown): Sniffing {
   };
 }
 
-function vmessFromWire(raw: Raw): VmessOutboundFormSettings {
-  const vnext = asArray(raw.vnext);
-  const v = asObject(vnext[0]);
-  const u = asObject(asArray(v.users)[0]);
-  return {
-    address: asString(v.address),
-    port: asPort(v.port, 443),
-    id: asString(u.id),
-    security: ((): VmessOutboundFormSettings['security'] => {
-      const s = asString(u.security);
-      const allowed = ['aes-128-gcm', 'chacha20-poly1305', 'auto'];
-      return (allowed.includes(s) ? s : 'auto') as VmessOutboundFormSettings['security'];
-    })(),
-  };
-}
-
 function vlessFromWire(raw: Raw): VlessOutboundFormSettings {
   let address = asString(raw.address);
   let port = asPort(raw.port, 443);
@@ -174,30 +153,6 @@ function vlessFromWire(raw: Raw): VlessOutboundFormSettings {
     reverseSniffing,
     testpre: asNumber(raw.testpre, 0),
     testseed,
-  };
-}
-
-function trojanFromWire(raw: Raw): TrojanOutboundFormSettings {
-  const s = asObject(asArray(raw.servers)[0]);
-  return {
-    address: asString(s.address),
-    port: asPort(s.port, 443),
-    password: asString(s.password),
-  };
-}
-
-function shadowsocksFromWire(raw: Raw): ShadowsocksOutboundFormSettings {
-  const s = asObject(asArray(raw.servers)[0]);
-  return {
-    address: asString(s.address),
-    port: asPort(s.port, 443),
-    password: asString(s.password),
-    method: asString(
-      s.method,
-      '2022-blake3-aes-128-gcm',
-    ) as ShadowsocksOutboundFormSettings['method'],
-    uot: asBool(s.uot),
-    UoTVersion: asNumber(s.UoTVersion, 1),
   };
 }
 
@@ -451,104 +406,6 @@ function loopbackFromWire(raw: Raw): LoopbackOutboundFormSettings {
   };
 }
 
-function amneziawgPeerFromWire(p: unknown): AmneziaWGOutboundFormSettings['peers'][number] {
-  const pp = asObject(p);
-  const allowed = asArray(pp.allowedIPs).map((x) => asString(x));
-  return {
-    publicKey: asString(pp.publicKey),
-    presharedKey: asString(pp.presharedKey),
-    allowedIPs: allowed.length > 0 ? allowed : ['0.0.0.0/0', '::/0'],
-    endpoint: asString(pp.endpoint),
-    keepAlive: asNumber(pp.keepAlive, 0),
-  };
-}
-
-// The form state IS the wire shape; hydrate only to apply defaults for keys
-// an older template may omit.
-function amneziawgFromWire(raw: Raw): AmneziaWGOutboundFormSettings {
-  return AmneziaWGOutboundSettingsSchema.parse({
-    mtu: asNumber(raw.mtu, 0),
-    secretKey: asString(raw.secretKey),
-    address: asArray(raw.address).map((x) => asString(x)),
-    listenPort: asNumber(raw.listenPort, 0),
-    dns: asString(raw.dns),
-    jc: asNumber(raw.jc, 0),
-    jmin: asNumber(raw.jmin, 40),
-    jmax: asNumber(raw.jmax, 100),
-    s1: asNumber(raw.s1, 15),
-    s2: asNumber(raw.s2, 80),
-    s3: asNumber(raw.s3, 12),
-    s4: asNumber(raw.s4, 12),
-    h1: asString(raw.h1),
-    h2: asString(raw.h2),
-    h3: asString(raw.h3),
-    h4: asString(raw.h4),
-    i1: asString(raw.i1),
-    i2: asString(raw.i2),
-    i3: asString(raw.i3),
-    i4: asString(raw.i4),
-    i5: asString(raw.i5),
-    headerProtectionKey: asString(raw.headerProtectionKey),
-    contentPaddingAddition: asString(raw.contentPaddingAddition),
-    rekeyAfterTime: asString(raw.rekeyAfterTime),
-    rekeyTimeout: asString(raw.rekeyTimeout),
-    rejectAfterTime: asString(raw.rejectAfterTime),
-    keepaliveTimeout: asString(raw.keepaliveTimeout),
-    maxHandshakeAttempts: asString(raw.maxHandshakeAttempts),
-    randomTrailers: raw.randomTrailers === undefined ? false : asBool(raw.randomTrailers),
-    disableCookies: raw.disableCookies === undefined ? true : asBool(raw.disableCookies),
-    peers: asArray(raw.peers).map(amneziawgPeerFromWire),
-  });
-}
-
-function amneziawgToWire(s: AmneziaWGOutboundFormSettings): Raw {
-  const out: Raw = {
-    mtu: s.mtu || undefined,
-    secretKey: s.secretKey,
-    address: s.address,
-    jc: s.jc,
-    jmin: s.jmin,
-    jmax: s.jmax,
-    s1: s.s1,
-    s2: s.s2,
-    s3: s.s3,
-    s4: s.s4,
-    h1: s.h1,
-    h2: s.h2,
-    h3: s.h3,
-    h4: s.h4,
-    randomTrailers: s.randomTrailers,
-    disableCookies: s.disableCookies,
-    peers: s.peers.map((p) => ({
-      publicKey: p.publicKey,
-      presharedKey: p.presharedKey.length > 0 ? p.presharedKey : undefined,
-      allowedIPs: p.allowedIPs.length > 0 ? p.allowedIPs : undefined,
-      endpoint: p.endpoint,
-      keepAlive: p.keepAlive || undefined,
-    })),
-  };
-  if (s.listenPort > 0) out.listenPort = s.listenPort;
-  if (s.dns && s.dns.length > 0) out.dns = s.dns;
-  const optionalStrings = [
-    'i1',
-    'i2',
-    'i3',
-    'i4',
-    'i5',
-    'headerProtectionKey',
-    'contentPaddingAddition',
-    'rekeyAfterTime',
-    'rekeyTimeout',
-    'rejectAfterTime',
-    'keepaliveTimeout',
-    'maxHandshakeAttempts',
-  ] as const;
-  for (const k of optionalStrings) {
-    if (s[k].length > 0) out[k] = s[k];
-  }
-  return out;
-}
-
 function muxFromWire(raw: unknown): MuxForm {
   const m = asObject(raw);
   return {
@@ -610,17 +467,8 @@ export function rawOutboundToFormValues(raw: RawOutboundRow): OutboundFormValues
 
   let typed: OutboundFormSettings;
   switch (protocol) {
-    case 'vmess':
-      typed = { protocol: 'vmess', settings: vmessFromWire(settings) };
-      break;
     case 'vless':
       typed = { protocol: 'vless', settings: vlessFromWire(settings) };
-      break;
-    case 'trojan':
-      typed = { protocol: 'trojan', settings: trojanFromWire(settings) };
-      break;
-    case 'shadowsocks':
-      typed = { protocol: 'shadowsocks', settings: shadowsocksFromWire(settings) };
       break;
     case 'socks':
       typed = { protocol: 'socks', settings: simpleAuthFromWire(settings, 1080) };
@@ -630,9 +478,6 @@ export function rawOutboundToFormValues(raw: RawOutboundRow): OutboundFormValues
       break;
     case 'wireguard':
       typed = { protocol: 'wireguard', settings: wireguardFromWire(settings) };
-      break;
-    case 'amneziawg':
-      typed = { protocol: 'amneziawg', settings: amneziawgFromWire(settings) };
       break;
     case 'hysteria':
       typed = { protocol: 'hysteria', settings: hysteriaFromWire(settings) };
@@ -678,18 +523,6 @@ export function rawOutboundToFormValues(raw: RawOutboundRow): OutboundFormValues
 
 // --- Form values -> wire payload --------------------------------------
 
-function vmessToWire(s: VmessOutboundFormSettings) {
-  return {
-    vnext: [
-      {
-        address: s.address,
-        port: s.port,
-        users: [{ id: s.id, security: s.security }],
-      },
-    ],
-  };
-}
-
 function sniffingToWire(s: Sniffing) {
   return {
     enabled: s.enabled,
@@ -724,25 +557,6 @@ function vlessToWire(s: VlessOutboundFormSettings) {
     }
   }
   return result;
-}
-
-function trojanToWire(s: TrojanOutboundFormSettings) {
-  return { servers: [{ address: s.address, port: s.port, password: s.password }] };
-}
-
-function shadowsocksToWire(s: ShadowsocksOutboundFormSettings) {
-  return {
-    servers: [
-      {
-        address: s.address,
-        port: s.port,
-        password: s.password,
-        method: s.method,
-        uot: s.uot,
-        UoTVersion: s.UoTVersion,
-      },
-    ],
-  };
 }
 
 function simpleAuthToWire(s: SimpleAuthFormSettings) {
@@ -888,8 +702,8 @@ function loopbackToWire(s: LoopbackOutboundFormSettings) {
 }
 
 // canEnableMux mirrors the legacy Outbound.canEnableMux().
-const MUX_PROTOCOLS = new Set(['vmess', 'vless', 'trojan', 'shadowsocks', 'http', 'socks']);
-const STREAM_PROTOCOLS = new Set(['vmess', 'vless', 'trojan', 'shadowsocks', 'hysteria', 'masque']);
+const MUX_PROTOCOLS = new Set(['vless', 'http', 'socks']);
+const STREAM_PROTOCOLS = new Set(['vless', 'hysteria', 'masque']);
 
 function dropEmptyStrings(obj: Raw): Raw {
   const out: Raw = {};
@@ -944,20 +758,11 @@ export type WireOutboundPayload = Raw;
 export function formValuesToWirePayload(values: OutboundFormValues): WireOutboundPayload {
   let settings: Raw;
   switch (values.protocol) {
-    case 'vmess':
-      settings = vmessToWire(values.settings);
-      break;
     case 'vless':
       settings = vlessToWire({
         ...values.settings,
         flow: effectiveVlessFlow(values.settings, values.streamSettings),
       });
-      break;
-    case 'trojan':
-      settings = trojanToWire(values.settings);
-      break;
-    case 'shadowsocks':
-      settings = shadowsocksToWire(values.settings);
       break;
     case 'socks':
       settings = simpleAuthToWire(values.settings);
@@ -967,9 +772,6 @@ export function formValuesToWirePayload(values: OutboundFormValues): WireOutboun
       break;
     case 'wireguard':
       settings = wireguardToWire(values.settings);
-      break;
-    case 'amneziawg':
-      settings = amneziawgToWire(values.settings);
       break;
     case 'hysteria':
       settings = hysteriaToWire(values.settings);

@@ -4,33 +4,12 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/amneziawg"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/version"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/util/version"
 
 	"gorm.io/gorm"
 )
-
-// inboundShadowsocksMethod extracts settings.method for Shadowsocks inbounds so
-// the client UI can generate a valid PSK (base64 of the method's key length)
-// for Shadowsocks 2022 ciphers. Returns "" for non-Shadowsocks inbounds.
-func inboundShadowsocksMethod(protocol, settings string) string {
-	if protocol != string(model.Shadowsocks) || settings == "" {
-		return ""
-	}
-	if method, _, ok := scanTopLevelStringFields(settings, "method", ""); ok {
-		return method
-	}
-	var s struct {
-		Method string `json:"method"`
-	}
-	if err := json.Unmarshal([]byte(settings), &s); err != nil {
-		return ""
-	}
-	return s.Method
-}
 
 // inboundCanEnableTlsFlow mirrors the frontend's canEnableTlsFlow: xray-core runs Vision over
 // TLS/REALITY on raw TCP, or inside VLESS encryption on any transport but XDRIVE (#7182).
@@ -62,23 +41,16 @@ func inboundCanEnableTlsFlowIdx(protocol, streamSettings, settings string, idx *
 // nodeEligibleProtocols mirrors the frontend's NODE_ELIGIBLE_PROTOCOLS. A sidecar
 // protocol's row is local on the node it is pushed to, so that panel runs it.
 var nodeEligibleProtocols = map[model.Protocol]bool{
-	model.VLESS:       true,
-	model.VMESS:       true,
-	model.Trojan:      true,
-	model.Shadowsocks: true,
-	model.Hysteria:    true,
-	model.WireGuard:   true,
-	model.MTProto:     true,
-	model.AmneziaWG:   true,
-	model.TUIC:        true,
-	model.MASQUE:      true,
+	model.VLESS:     true,
+	model.Hysteria:  true,
+	model.WireGuard: true,
+	model.TUIC:      true,
+	model.MASQUE:    true,
 }
 
 // nodeProtocolFirstRelease is the panel release that introduced each protocol
 // newer than node support itself; an older node would hand it to Xray as-is.
 var nodeProtocolFirstRelease = map[model.Protocol]string{
-	model.MTProto:   "v3.5.0",
-	model.AmneziaWG: "v3.7.0",
 	model.TUIC:      "v3.8.0",
 	model.MASQUE:    "v3.9.1",
 }
@@ -151,10 +123,10 @@ func inboundCanHostFallbacks(ib *model.Inbound) bool {
 	if ib == nil {
 		return false
 	}
-	if ib.Protocol != model.VLESS && ib.Protocol != model.Trojan {
+	if ib.Protocol != model.VLESS {
 		return false
 	}
-	if ib.Protocol == model.VLESS && vlessDecryptionEnabled(ib.Settings) {
+	if vlessDecryptionEnabled(ib.Settings) {
 		return false
 	}
 	return streamSupportsFallbacks(ib.StreamSettings)
@@ -180,52 +152,24 @@ func streamSupportsFallbacks(streamSettings string) bool {
 	return stream.Security == "tls" || stream.Security == "reality"
 }
 
-// validateTunWfpBlockLeak refuses at save the autoSystemWfpBlockLeak values xray-core 26.10.31
-// (#7288) refuses when the core starts, which stops every inbound with it.
-func validateTunWfpBlockLeak(protocol, settings string) error {
-	if protocol != "tun" {
-		return nil
-	}
-	var tunSettings struct {
-		AutoSystemWfpBlockLeak []string `json:"autoSystemWfpBlockLeak"`
-	}
-	if json.Unmarshal([]byte(settings), &tunSettings) != nil {
-		return nil
-	}
-	if err := xray.ValidateTunWfpBlockLeak(tunSettings.AutoSystemWfpBlockLeak); err != nil {
-		return common.NewError("TUN autoSystemWfpBlockLeak: ", err)
-	}
-	return nil
-}
-
 // validateClientConfigAllowedIPs checks the export-only [Peer] AllowedIPs that
-// WireGuard/AmneziaWG .conf downloads, QRs and vpn:// links carry (#7343, #7072).
+// WireGuard .conf downloads carry (#7343, #7072).
 func validateClientConfigAllowedIPs(protocol model.Protocol, settings string) error {
-	if protocol != model.WireGuard && protocol != model.AmneziaWG {
+	if protocol != model.WireGuard {
 		return nil
 	}
 	var parsed struct {
 		ClientAllowedIPs string `json:"clientAllowedIPs"`
-		Server           *struct {
-			ClientAllowedIPs string `json:"clientAllowedIPs"`
-		} `json:"server"`
 	}
 	if json.Unmarshal([]byte(settings), &parsed) != nil {
 		return nil
 	}
 	value := parsed.ClientAllowedIPs
-	if protocol == model.AmneziaWG {
-		value = ""
-		if parsed.Server != nil {
-			value = parsed.Server.ClientAllowedIPs
-		}
-	}
 	if strings.TrimSpace(value) == "" {
 		return nil
 	}
-	// TrimSpace below would also strip a trailing newline that then splits the line.
-	if err := amneziawg.ValidateConfigValue("clientAllowedIPs", value); err != nil {
-		return err
+	if strings.ContainsAny(value, "\r\n\x00") {
+		return common.NewError("clientAllowedIPs: control characters are not allowed")
 	}
 	for entry := range strings.SplitSeq(value, ",") {
 		if _, ok := parseWireguardAllowedIP(entry); !ok {

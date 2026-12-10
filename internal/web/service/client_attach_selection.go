@@ -13,8 +13,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
 )
 
 const attachCandidatePageSize = 100
@@ -88,8 +88,7 @@ func attachScope(db *gorm.DB, sourceID int, ids []int) ([]int, error) {
 	}
 	for _, row := range rows {
 		switch row.Protocol {
-		case model.VMESS, model.VLESS, model.Trojan, model.Shadowsocks, model.Hysteria,
-			model.MTProto, model.WireGuard, model.AmneziaWG, model.TUIC, model.MASQUE:
+		case model.VLESS, model.Hysteria, model.WireGuard, model.TUIC, model.MASQUE:
 		default:
 			return nil, fmt.Errorf("inbound %d does not support attaching clients", row.Id)
 		}

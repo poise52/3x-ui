@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"gorm.io/gorm"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/config"
+	"github.com/poise52/3x-ui/v3/internal/config"
 )
 
 // PostgreSQL scopes advisory keys to a database. Share this key with writer transactions.

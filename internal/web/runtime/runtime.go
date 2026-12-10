@@ -3,7 +3,7 @@ package runtime
 import (
 	"context"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
 )
 
 // ClientApplyResult describes an acknowledged mutation. The direct peer retries its own downstream nodes.

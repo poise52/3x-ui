@@ -17,10 +17,10 @@ import (
 	"os"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/util/wireguard"
+	"github.com/poise52/3x-ui/v3/internal/web/service"
 )
 
 // WarpService provides business logic for Cloudflare WARP integration.
@@ -30,7 +30,8 @@ type WarpService struct {
 }
 
 const (
-	warpClientVer = "a-6.30-3596"
+	warpClientVer   = "a-6.30-3596"
+	maxResponseSize = 10 << 20
 )
 
 // warpAPIBase is the Cloudflare WARP registration API base URL. It is a var

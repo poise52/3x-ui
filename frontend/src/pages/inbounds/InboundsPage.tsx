@@ -26,14 +26,8 @@ import {
 import { HttpUtil, SizeFormatter, RandomUtil } from '@/utils';
 import { buildClonePayload } from '@/lib/xray/inbound-clone';
 import { NODE_ELIGIBLE_PROTOCOLS } from '@/lib/xray/node-protocols';
-import {
-  genAmneziaWGLinks,
-  genInboundLinks,
-  genWireguardLinks,
-  preferPublicHost,
-} from '@/lib/xray/inbound-link';
+import { genInboundLinks, genWireguardLinks, preferPublicHost } from '@/lib/xray/inbound-link';
 import { inboundFromDb } from '@/lib/xray/inbound-from-db';
-import { Protocols } from '@/schemas/primitives';
 import { coerceInboundJsonField, type DBInbound } from '@/models/dbinbound';
 import { useTheme } from '@/hooks/useTheme';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -312,7 +306,7 @@ export default function InboundsPage({ summaryMode = false }: { summaryMode?: bo
       for (const candidate of dbInbounds) {
         if (candidate.id === dbInbound.id) continue;
         if ((candidate.nodeId ?? 0) !== (dbInbound.nodeId ?? 0)) continue;
-        if (!['trojan', 'vless'].includes(candidate.protocol)) continue;
+        if (candidate.protocol !== 'vless') continue;
         const candStream = coerceInboundJsonField(candidate.streamSettings) as { network?: string };
         if (candStream.network !== 'tcp') continue;
         const { fallbacks } = coerceInboundJsonField(candidate.settings);
@@ -363,16 +357,7 @@ export default function InboundsPage({ summaryMode = false }: { summaryMode?: bo
               content: genWireguardLinks(genInput),
             },
           ]
-        : projected.protocol === Protocols.AMNEZIAWG
-          ? [
-              { key: 'config', label: t('pages.clients.config'), content },
-              {
-                key: 'links',
-                label: t('pages.clients.tabLinks'),
-                content: genAmneziaWGLinks(genInput),
-              },
-            ]
-          : undefined;
+        : undefined;
       openText({
         title: t('pages.inbounds.exportLinksTitle'),
         content,

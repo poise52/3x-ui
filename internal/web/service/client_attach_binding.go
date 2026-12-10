@@ -11,9 +11,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/random"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/util/random"
 )
 
 var errClientAttachChanged = errors.New("client changed while attachment was in progress; reload it and retry")
@@ -65,7 +65,7 @@ func (b *clientAttachBindings) prepare(client *model.Client) {
 // Fill shared credentials during attachment planning. Address allocation still
 // runs in each tunnel's apply path against its own subnet and used addresses.
 func (s *ClientService) fillAttachProtocolDefaults(client *model.Client, inbound *model.Inbound) error {
-	if (inbound.Protocol == model.WireGuard || inbound.Protocol == model.AmneziaWG) &&
+	if inbound.Protocol == model.WireGuard &&
 		client.PrivateKey == "" && client.PublicKey == "" {
 		if err := defaultTunnelPeerKeypair(client); err != nil {
 			return err

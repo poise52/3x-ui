@@ -42,14 +42,10 @@ import {
   LoopbackFields,
   MasqueFields,
   ServerTarget,
-  ShadowsocksFields,
   SocksFields,
-  TrojanFields,
   VlessFields,
-  VmessFields,
   WireguardFields,
 } from './protocols';
-import { AmneziawgFields } from './protocols';
 import {
   GrpcForm,
   HttpUpgradeForm,
@@ -126,7 +122,7 @@ export default function OutboundFormModal({
   const flow = tlsFlowAllowed ? storedFlow : '';
 
   /*
-   * Parse a share link (vmess:// / vless:// / trojan:// / ss:// /
+   * Parse a share link (vless:// /
    * hysteria2:// / wireguard:// / masque:// / vpn://) and replace form state with the result.
    * The current tag is preserved when the parsed link doesn't carry one.
    */
@@ -471,10 +467,7 @@ export default function OutboundFormModal({
                       )}
 
                       {SERVER_PROTOCOLS.has(protocol) && <ServerTarget />}
-                      {protocol === 'vmess' && <VmessFields />}
                       {protocol === 'vless' && <VlessFields />}
-                      {protocol === 'trojan' && <TrojanFields />}
-                      {protocol === 'shadowsocks' && <ShadowsocksFields />}
                       {protocol === 'http' && <HttpFields />}
                       {protocol === 'socks' && <SocksFields />}
                       {protocol === 'masque' && <MasqueFields />}
@@ -500,7 +493,6 @@ export default function OutboundFormModal({
                       )}
 
                       {protocol === 'wireguard' && <WireguardFields />}
-                      {protocol === 'amneziawg' && <AmneziawgFields />}
 
                       {streamAllowed && network && (
                         <>
@@ -635,7 +627,7 @@ export default function OutboundFormModal({
                       <Input.Search
                         aria-label={t('pages.clients.link')}
                         value={linkInput}
-                        placeholder="vmess:// vless:// trojan:// ss:// hysteria2:// wireguard:// masque://"
+                        placeholder="vless:// hysteria2:// wireguard:// masque://"
                         enterButton="Import"
                         onChange={(e) => setLinkInput(e.target.value)}
                         onSearch={importLink}

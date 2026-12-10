@@ -1,7 +1,7 @@
 package tgbot
 
 import (
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/logger"
 
 	"github.com/mymmrac/telego"
 	tu "github.com/mymmrac/telego/telegoutil"

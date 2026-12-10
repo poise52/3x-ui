@@ -742,7 +742,7 @@ export default function GroupsPage() {
               open
               count={adjustScope.count}
               onOpenChange={setAdjustOpen}
-              onSubmit={async (addDays, addBytes, flow, limitHwid, adTag, externalLinks) => {
+              onSubmit={async (addDays, addBytes, flow, limitHwid, externalLinks) => {
                 const { group, scopeToken } = adjustScope;
                 const msg = await bulkAdjust(
                   { group, scopeToken },
@@ -750,7 +750,6 @@ export default function GroupsPage() {
                   addBytes,
                   flow,
                   limitHwid,
-                  adTag,
                   externalLinks,
                 );
                 if (!msg?.success || !msg.obj) return null;

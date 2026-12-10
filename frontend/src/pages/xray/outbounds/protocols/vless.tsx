@@ -2,10 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Input } from 'antd';
 
 import { FormField, rhfZodValidate } from '@/components/form/rhf';
-import {
-  VlessOutboundFormSettingsSchema,
-  VmessOutboundFormSettingsSchema,
-} from '@/schemas/forms/outbound-form';
+import { VlessOutboundFormSettingsSchema } from '@/schemas/forms/outbound-form';
 
 export default function VlessFields() {
   const { t } = useTranslation();
@@ -14,7 +11,7 @@ export default function VlessFields() {
       <FormField
         label="ID"
         name={['settings', 'id']}
-        rules={{ validate: rhfZodValidate(VmessOutboundFormSettingsSchema.shape.id) }}
+        rules={{ validate: rhfZodValidate(VlessOutboundFormSettingsSchema.shape.id) }}
       >
         <Input placeholder="UUID" />
       </FormField>

@@ -3,8 +3,8 @@ package sub
 import (
 	"strings"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/web/service"
 )
 
 type LinkProvider struct {
@@ -48,7 +48,7 @@ func (p *LinkProvider) LinksForClientInbounds(host string, inbounds []*model.Inb
 	_ = svc.loadSubscriptionHosts(inbounds)
 	baseClient := rec.ToClient()
 	for _, inbound := range inbounds {
-		if inbound.Protocol != model.WireGuard && inbound.Protocol != model.AmneziaWG && inbound.Protocol != model.TUIC {
+		if inbound.Protocol != model.WireGuard && inbound.Protocol != model.TUIC {
 			c := *baseClient
 			c.Flow = flowByInbound[inbound.Id]
 			svc.primeLinkClients(inbound.Id, []model.Client{c}, true)

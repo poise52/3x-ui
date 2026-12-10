@@ -1,18 +1,17 @@
 package sub
 
 import (
-	"encoding/base64"
 	"net/url"
 	"strings"
 	"time"
 
 	"github.com/goccy/go-json"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/json_util"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/link"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/util/json_util"
+	"github.com/poise52/3x-ui/v3/internal/util/link"
+	"github.com/poise52/3x-ui/v3/internal/web/service"
 )
 
 // externalLinkEntry is one client × external-link row resolved for a request.
@@ -108,29 +107,10 @@ func expandEntry(e externalLinkEntry) []expandedLink {
 	return []expandedLink{{Link: e.Value, Name: name}}
 }
 
-// linkDisplayName extracts the human-readable name already carried by a share
-// link: vmess JSON `ps`, or the URL #fragment for every other scheme.
+// linkDisplayName extracts the human-readable name from the URL #fragment.
 func linkDisplayName(rawLink string) string {
 	rawLink = strings.TrimSpace(rawLink)
 	if rawLink == "" {
-		return ""
-	}
-	if after, ok := strings.CutPrefix(rawLink, "vmess://"); ok {
-		b64 := after
-		raw, err := base64.StdEncoding.DecodeString(padBase64Sub(b64))
-		if err != nil {
-			raw, err = base64.RawURLEncoding.DecodeString(strings.TrimRight(b64, "="))
-		}
-		if err != nil {
-			return ""
-		}
-		var j map[string]any
-		if err := json.Unmarshal(raw, &j); err != nil {
-			return ""
-		}
-		if ps, ok := j["ps"].(string); ok {
-			return strings.TrimSpace(ps)
-		}
 		return ""
 	}
 	if i := strings.IndexByte(rawLink, '#'); i >= 0 && i+1 < len(rawLink) {
@@ -157,48 +137,16 @@ func prefixedLinkName(displayName, prefix, fallback string) string {
 }
 
 // applyRemarkToLink rewrites a share link's display name to remark (when set),
-// leaving everything else byte-for-byte. vmess carries its remark in the base64
-// JSON `ps`; every other scheme carries it in the URL #fragment.
+// leaving everything else byte-for-byte.
 func applyRemarkToLink(rawLink, remark string) string {
 	rawLink = strings.TrimSpace(rawLink)
 	if remark == "" {
 		return rawLink
 	}
-	if strings.HasPrefix(rawLink, "vmess://") {
-		return applyVmessRemark(rawLink, remark)
-	}
 	if i := strings.IndexByte(rawLink, '#'); i >= 0 {
 		rawLink = rawLink[:i]
 	}
 	return rawLink + "#" + escapeLinkFragment(remark, url.PathEscape)
-}
-
-func applyVmessRemark(rawLink, remark string) string {
-	b64 := strings.TrimPrefix(rawLink, "vmess://")
-	raw, err := base64.StdEncoding.DecodeString(padBase64Sub(b64))
-	if err != nil {
-		raw, err = base64.RawURLEncoding.DecodeString(strings.TrimRight(b64, "="))
-	}
-	if err != nil {
-		return rawLink
-	}
-	var j map[string]any
-	if err := json.Unmarshal(raw, &j); err != nil {
-		return rawLink
-	}
-	j["ps"] = remark
-	nb, err := json.Marshal(j)
-	if err != nil {
-		return rawLink
-	}
-	return "vmess://" + base64.StdEncoding.EncodeToString(nb)
-}
-
-func padBase64Sub(s string) string {
-	for len(s)%4 != 0 {
-		s += "="
-	}
-	return s
 }
 
 // parsedExternalOutbound turns a pasted share link into a structured Xray

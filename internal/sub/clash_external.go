@@ -26,27 +26,6 @@ func (s *SubClashService) clashProxyFromExternal(rawLink, name string) map[strin
 	proxy := map[string]any{"name": name, "udp": true}
 
 	switch protocol {
-	case "vmess":
-		vnext, _ := settings["vnext"].([]any)
-		if len(vnext) == 0 {
-			return nil
-		}
-		vn, _ := vnext[0].(map[string]any)
-		users, _ := vn["users"].([]any)
-		if vn == nil || len(users) == 0 {
-			return nil
-		}
-		user, _ := users[0].(map[string]any)
-		proxy["type"] = "vmess"
-		proxy["server"] = fmt.Sprint(vn["address"])
-		proxy["port"] = clashInt(vn["port"])
-		proxy["uuid"] = fmt.Sprint(user["id"])
-		proxy["alterId"] = 0
-		cipher, _ := user["security"].(string)
-		if cipher == "" {
-			cipher = "auto"
-		}
-		proxy["cipher"] = cipher
 	case "vless":
 		proxy["type"] = "vless"
 		proxy["server"] = fmt.Sprint(settings["address"])
@@ -61,31 +40,6 @@ func (s *SubClashService) clashProxyFromExternal(rawLink, name string) map[strin
 				proxy["encryption"] = encryption
 			}
 		}
-	case "trojan":
-		server := firstServer(settings)
-		if server == nil {
-			return nil
-		}
-		proxy["type"] = "trojan"
-		proxy["server"] = fmt.Sprint(server["address"])
-		proxy["port"] = clashInt(server["port"])
-		proxy["password"] = fmt.Sprint(server["password"])
-	case "shadowsocks":
-		server := firstServer(settings)
-		if server == nil {
-			server = settings
-		}
-		method, _ := server["method"].(string)
-		if method == "" {
-			return nil
-		}
-		proxy["type"] = "ss"
-		proxy["server"] = fmt.Sprint(server["address"])
-		proxy["port"] = clashInt(server["port"])
-		proxy["cipher"] = method
-		proxy["password"] = fmt.Sprint(server["password"])
-		// No early return: the shared transport/security tail is what drops an
-		// obfs node Clash cannot express, exactly as buildProxy does for inbounds.
 	case "hysteria":
 		return clashHysteriaFromExternal(settings, stream, name)
 	case "wireguard":

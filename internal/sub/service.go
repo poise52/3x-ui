@@ -18,17 +18,16 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/goccy/go-json"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/amneziawg"
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/tuic"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/maskcompat"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/random"
-	wgutil "github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/tuic"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/util/maskcompat"
+	"github.com/poise52/3x-ui/v3/internal/util/random"
+	wgutil "github.com/poise52/3x-ui/v3/internal/util/wireguard"
+	"github.com/poise52/3x-ui/v3/internal/web/service"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 )
 
 // salamanderWarningSeen maps an inbound id to a digest of the setting names
@@ -106,10 +105,8 @@ type SubService struct {
 	clientGroupIDsByName    map[string]int
 	hostGroupsByClientGroup map[int]map[string]struct{}
 	clientGroupIndexLoaded  bool
-	// tuicByInbound and amneziaWGServerByInbound are the typed equivalents of
-	// settingsByInbound: one decode per request, not one per link of a subId.
-	tuicByInbound            map[int]*tuicLinkInstance
-	amneziaWGServerByInbound map[int]*amneziawg.ServerSettings
+	// tuicByInbound is the typed equivalent of settingsByInbound: one decode per request.
+	tuicByInbound map[int]*tuicLinkInstance
 	// linkRemarks maps a remark-less link (mtproto) to its remark; only the sub page
 	// sets it, so the Configs tab can name the row.
 	linkRemarks      map[string]string
@@ -175,7 +172,6 @@ func (s *SubService) PrepareForRequest(host string) {
 	s.settingsByInbound = map[int]map[string]any{}
 	s.socketFronts = nil
 	s.tuicByInbound = map[int]*tuicLinkInstance{}
-	s.amneziaWGServerByInbound = map[int]*amneziawg.ServerSettings{}
 	s.hostsByInbound = nil
 	s.hostsLoaded = nil
 	s.hostGroupOrders = nil
@@ -258,7 +254,7 @@ func (s *SubService) clientForLink(inbound *model.Inbound, email string) (model.
 // while the shared clients.wg_* columns collapse to whichever tunnel inbound
 // synced last (see TunnelAllowedIPsByInbound / amneziaWGClientAddresses).
 func (s *SubService) clientsForLinkExport(inbound *model.Inbound) ([]model.Client, error) {
-	if inbound.Protocol == model.WireGuard || inbound.Protocol == model.AmneziaWG {
+	if inbound.Protocol == model.WireGuard {
 		return s.inboundService.GetClients(inbound)
 	}
 	if database.GetDB() != nil {
@@ -324,29 +320,6 @@ func (s *SubService) tuicInstanceForLink(inbound *model.Inbound) *tuicLinkInstan
 		s.tuicByInbound[inbound.Id] = out
 	}
 	return out
-}
-
-// amneziaWGServerForLink returns the inbound's AmneziaWG server block decoded once
-// per request without its clients (those resolve via clientForLink), or nil.
-func (s *SubService) amneziaWGServerForLink(inbound *model.Inbound) *amneziawg.ServerSettings {
-	if inbound.Id > 0 {
-		if cached, ok := s.amneziaWGServerByInbound[inbound.Id]; ok {
-			return cached
-		}
-	}
-	var parsed struct {
-		Server *amneziawg.ServerSettings `json:"server"`
-	}
-	if err := json.Unmarshal([]byte(inbound.Settings), &parsed); err != nil {
-		parsed.Server = nil
-	}
-	if inbound.Id > 0 {
-		if s.amneziaWGServerByInbound == nil {
-			s.amneziaWGServerByInbound = map[int]*amneziawg.ServerSettings{}
-		}
-		s.amneziaWGServerByInbound[inbound.Id] = parsed.Server
-	}
-	return parsed.Server
 }
 
 // loadRemarkSettings keeps the base remark fallbacks when settings are empty or unreadable.
@@ -437,7 +410,7 @@ func (s *SubService) matchingClients(inbound *model.Inbound, subId string) []mod
 		seen[key] = struct{}{}
 		out = append(out, client)
 	}
-	if len(out) > 0 && (inbound.Protocol == model.WireGuard || inbound.Protocol == model.AmneziaWG) {
+	if len(out) > 0 && inbound.Protocol == model.WireGuard {
 		overlaid, settingsErr := s.overlayInboundTunnelIdentity(inbound, out)
 		if settingsErr != nil {
 			logger.Errorf("SubService - matchingClients: inbound %d tunnel settings: %v", inbound.Id, settingsErr)
@@ -866,7 +839,7 @@ func (s *SubService) loadInboundsBySubId(subId string) ([]*model.Inbound, error)
 		JOIN client_inbounds ON client_inbounds.inbound_id = inbounds.id
 		JOIN clients ON clients.id = client_inbounds.client_id
 		WHERE
-			inbounds.protocol in ('vmess','vless','trojan','shadowsocks','hysteria','wireguard','amneziawg','mtproto','tuic','masque')
+			inbounds.protocol in ('vless','hysteria','wireguard','tuic','masque')
 			AND clients.sub_id = ? AND inbounds.enable = ?
 	)`, subId, true).Order("sub_sort_index ASC").Order("id ASC")
 	if cached {
@@ -897,7 +870,7 @@ func (s *SubService) subscriptionSettings(inbound *model.Inbound) (string, error
 		err := database.GetDB().Model(&model.Inbound{}).Select("settings").Where("id = ?", inbound.Id).Row().Scan(&settings)
 		return settings, err
 	}
-	if inbound.Protocol == model.WireGuard || inbound.Protocol == model.AmneziaWG || inbound.Protocol == model.TUIC {
+	if inbound.Protocol == model.WireGuard || inbound.Protocol == model.TUIC {
 		return load()
 	}
 	return s.settingsCache.settingsFor(inbound.Id, load)
@@ -1027,22 +1000,12 @@ func (s *SubService) GetLink(inbound *model.Inbound, email string) string {
 		return ""
 	}
 	switch inbound.Protocol {
-	case "vmess":
-		return s.genVmessLink(inbound, email)
 	case "vless":
 		return s.genVlessLink(inbound, email)
-	case "trojan":
-		return s.genTrojanLink(inbound, email)
-	case "shadowsocks":
-		return s.genShadowsocksLink(inbound, email)
 	case "hysteria":
 		return s.genHysteriaLink(inbound, email)
-	case "mtproto":
-		return s.genMtprotoLink(inbound, email)
 	case "wireguard":
 		return s.genWireguardLink(inbound, email)
-	case "amneziawg":
-		return s.genAmneziaWGLink(inbound, email)
 	case "tuic":
 		return s.genTuicLink(inbound, email)
 	case "masque":
@@ -1172,235 +1135,6 @@ func (s *SubService) genWireguardLink(inbound *model.Inbound, email string) stri
 	return strings.Join(links, "\n")
 }
 
-// amneziaWGHeaderOrDefault mirrors the frontend's amneziaWGHLine: AmneziaWG's
-// H1-H4 magic-header fields always render into the config text, falling back
-// to their protocol-default values (1/2/3/4) when unset rather than being
-// omitted, since a native AmneziaWG client needs all four to be present.
-func amneziaWGHeaderOrDefault(value, fallback string) string {
-	if strings.TrimSpace(value) == "" {
-		return fallback
-	}
-	return value
-}
-
-// amneziaWGConfigText builds the same plain AmneziaWG client .conf text the
-// frontend's genAmneziaWGConfig produces (same field order, same optional-field
-// conditionals) -- this is the payload wrapped into vpn:// links below.
-func amneziaWGConfigText(server *amneziawg.ServerSettings, client *model.Client, host string, port int, remark string) string {
-	lines := []string{
-		"[Interface]",
-		"PrivateKey = " + client.PrivateKey,
-		"Address = " + strings.Join(client.AllowedIPs, ", "),
-	}
-
-	var dns []string
-	if server.PrimaryDNS != "" {
-		dns = append(dns, server.PrimaryDNS)
-	}
-	if server.SecondaryDNS != "" {
-		dns = append(dns, server.SecondaryDNS)
-	}
-	if len(dns) > 0 {
-		lines = append(lines, "DNS = "+strings.Join(dns, ", "))
-	}
-	// Always emitted: a missing MTU line leaves the client on its own 1420
-	// default and fragments the client-to-server direction once S4 passes 20.
-	lines = append(lines, fmt.Sprintf("MTU = %d", amneziawg.EffectiveMTU(server.MTU, server.S4)))
-
-	lines = append(lines,
-		fmt.Sprintf("Jc = %d", server.Jc),
-		fmt.Sprintf("Jmin = %d", server.Jmin),
-		fmt.Sprintf("Jmax = %d", server.Jmax),
-		fmt.Sprintf("S1 = %d", server.S1),
-		fmt.Sprintf("S2 = %d", server.S2),
-	)
-	if server.S3 > 0 {
-		lines = append(lines, fmt.Sprintf("S3 = %d", server.S3))
-	}
-	if server.S4 > 0 {
-		lines = append(lines, fmt.Sprintf("S4 = %d", server.S4))
-	}
-	lines = append(lines,
-		"H1 = "+amneziaWGHeaderOrDefault(server.H1, "1"),
-		"H2 = "+amneziaWGHeaderOrDefault(server.H2, "2"),
-		"H3 = "+amneziaWGHeaderOrDefault(server.H3, "3"),
-		"H4 = "+amneziaWGHeaderOrDefault(server.H4, "4"),
-	)
-	for i, v := range []string{server.I1, server.I2, server.I3, server.I4, server.I5} {
-		if v != "" {
-			lines = append(lines, fmt.Sprintf("I%d = %s", i+1, v))
-		}
-	}
-	optional := []struct{ key, v string }{
-		{"HeaderProtectionKey", server.HeaderProtectionKey},
-		{"ContentPaddingAddition", server.ContentPaddingAddition},
-		{"RekeyAfterTime", server.RekeyAfterTime},
-		{"RekeyTimeout", server.RekeyTimeout},
-		{"RejectAfterTime", server.RejectAfterTime},
-		{"KeepaliveTimeout", server.KeepaliveTimeout},
-		{"MaxHandshakeAttempts", server.MaxHandshakeAttempts},
-	}
-	for _, p := range optional {
-		if p.v != "" {
-			lines = append(lines, p.key+" = "+p.v)
-		}
-	}
-	if server.RandomTrailers {
-		lines = append(lines, "RandomTrailers = on")
-	}
-	if server.DisableCookies {
-		lines = append(lines, "DisableCookies = on")
-	}
-
-	// Peer field order follows wg-quick(8) and the panel's other two AmneziaWG
-	// emitters (genAmneziaWGConfig, buildAmneziaWGClientConfig); all three are
-	// independent implementations, so any drift here is invisible until a user
-	// compares a subscription link against a downloaded .conf.
-	lines = append(lines, "", "# "+remark, "[Peer]", "PublicKey = "+server.PublicKey)
-	if client.PreSharedKey != "" {
-		lines = append(lines, "PresharedKey = "+client.PreSharedKey)
-	}
-	allowedIPs := strings.TrimSpace(server.ClientAllowedIPs)
-	if allowedIPs == "" {
-		allowedIPs = "0.0.0.0/0, ::/0"
-	}
-	lines = append(lines, "AllowedIPs = "+allowedIPs, fmt.Sprintf("Endpoint = %s:%d", host, port))
-	if client.KeepAlive != nil {
-		keepAlive := client.KeepAliveText()
-		if (strings.Contains(keepAlive, "-") && client.KeepAlive.Validate(true) == nil) || client.KeepAlive.Seconds() > 0 {
-			lines = append(lines, "PersistentKeepalive = "+keepAlive)
-		}
-	}
-
-	// A control character would split its line, and the split can re-open
-	// [Interface], whose PostUp runs as root wherever awg-quick applies this.
-	for _, line := range lines {
-		if amneziawg.ValidateConfigValue("config line", line) != nil {
-			return ""
-		}
-	}
-	return strings.Join(lines, "\n")
-}
-
-// genAmneziaWGLink builds a per-client vpn://<base64url .conf text> share
-// link matching the real AmneziaVPN app's own share-link scheme (see the
-// frontend's genAmneziaWGLink for the confirmed import-path reasoning).
-// Returns "" when the client or server has no key.
-func (s *SubService) genAmneziaWGLink(inbound *model.Inbound, email string) string {
-	if inbound.Protocol != model.AmneziaWG {
-		return ""
-	}
-	server := s.amneziaWGServerForLink(inbound)
-	if server == nil {
-		return ""
-	}
-
-	resolved, ok := s.clientForLink(inbound, email)
-	if !ok || resolved.PrivateKey == "" {
-		return ""
-	}
-	client := &resolved
-
-	endpoints := s.advertisedEndpoints(inbound)
-	links := make([]string, 0, len(endpoints))
-	for _, e := range endpoints {
-		text := amneziaWGConfigText(server, client, e.Address, e.Port, s.endpointRemark(inbound, email, e.ep, ""))
-		if text == "" {
-			continue
-		}
-		links = append(links, "vpn://"+base64.RawURLEncoding.EncodeToString([]byte(text)))
-	}
-	return strings.Join(links, "\n")
-}
-
-// genMtprotoLink builds one Telegram link per advertised endpoint with the client's FakeTLS secret.
-// It omits remarks because lenient parsers fold a fragment into the last query value.
-func (s *SubService) genMtprotoLink(inbound *model.Inbound, email string) string {
-	if inbound.Protocol != model.MTProto {
-		return ""
-	}
-	resolved, ok := s.clientForLink(inbound, email)
-	if !ok || resolved.Secret == "" {
-		return ""
-	}
-	endpoints := s.advertisedEndpoints(inbound)
-	links := make([]string, 0, len(endpoints))
-	for _, endpoint := range endpoints {
-		link := buildLinkWithParams("tg://proxy", map[string]string{
-			"server": endpoint.Address,
-			"port":   fmt.Sprintf("%d", endpoint.Port),
-			"secret": resolved.Secret,
-		}, "")
-		if s.linkRemarks != nil {
-			s.linkRemarks[link] = s.endpointRemark(inbound, email, endpoint.ep, "")
-		}
-		links = append(links, link)
-	}
-	return strings.Join(links, "\n")
-}
-
-// Protocol link generators are intentionally ordered as:
-// vmess -> vless -> trojan -> shadowsocks -> hysteria.
-func (s *SubService) genVmessLink(inbound *model.Inbound, email string) string {
-	if inbound.Protocol != model.VMESS {
-		return ""
-	}
-	address := s.resolveInboundAddress(inbound)
-	obj := map[string]any{
-		"v":    "2",
-		"add":  address,
-		"port": inbound.Port,
-		"type": "none",
-	}
-	stream := unmarshalStreamSettings(inbound.StreamSettings)
-	network, _ := stream["network"].(string)
-	applyVmessNetworkParams(stream, network, obj)
-	if finalmask, ok := stream["finalmask"].(map[string]any); ok {
-		applyFinalMaskObj(finalmask, obj)
-	}
-	security, _ := stream["security"].(string)
-	obj["tls"] = security
-	if security == "tls" {
-		applyVmessTLSParams(stream, obj)
-	}
-
-	client, ok := s.clientForLink(inbound, email)
-	if !ok {
-		return ""
-	}
-	obj["id"] = client.ID
-	obj["scy"] = normalizeVmessSecurity(client.Security)
-	if security == "reality" {
-		params := make(map[string]string)
-		applyShareRealityParams(stream, params, subKey(client))
-		delete(params, "security")
-		for key, value := range params {
-			obj[key] = value
-		}
-	}
-
-	externalProxies, _ := stream["externalProxy"].([]any)
-
-	if len(externalProxies) > 0 {
-		return s.buildVmessExternalProxyLinks(externalProxies, obj, inbound, email, network)
-	}
-
-	obj["ps"] = s.genRemark(inbound, email, "", network)
-	return buildVmessLink(obj)
-}
-
-// normalizeVmessSecurity maps the vmess security values xray-core v26.7.11
-// removed ("none"/"zero"), plus the legacy empty string, to "auto" so links
-// and subscriptions stop advertising values the upgraded server rejects on
-// the wire.
-func normalizeVmessSecurity(security string) string {
-	switch security {
-	case "", "none", "zero":
-		return "auto"
-	}
-	return security
-}
-
 // vlessEncryptionEnabled reports whether the VLESS inbound settings enable
 // VLESS-level encryption (vlessenc / ML-KEM). When on, the encryption/decryption
 // fields hold a generated dotted string (e.g. "mlkem768x25519plus.native.0rtt.<key>");
@@ -1493,59 +1227,6 @@ func (s *SubService) genVlessLink(inbound *model.Inbound, email string) string {
 	return buildLinkWithParams(link, params, s.genRemark(inbound, email, "", streamNetwork))
 }
 
-func (s *SubService) genTrojanLink(inbound *model.Inbound, email string) string {
-	if inbound.Protocol != model.Trojan {
-		return ""
-	}
-	address := s.resolveInboundAddress(inbound)
-	stream := unmarshalStreamSettings(inbound.StreamSettings)
-	client, ok := s.clientForLink(inbound, email)
-	if !ok {
-		return ""
-	}
-	password := encodeUserinfo(client.Password)
-	port := inbound.Port
-	streamNetwork, _ := stream["network"].(string)
-	params := make(map[string]string)
-	params["type"] = streamNetwork
-
-	applyShareNetworkParams(stream, streamNetwork, params)
-	if finalmask, ok := stream["finalmask"].(map[string]any); ok {
-		applyFinalMaskParams(finalmask, params)
-	}
-	security, _ := stream["security"].(string)
-	switch security {
-	case "tls":
-		applyShareTLSParams(stream, params)
-	case "reality":
-		applyShareRealityParams(stream, params, subKey(client))
-		if streamNetwork == "tcp" && len(client.Flow) > 0 && !inbound.DisableFlow {
-			params["flow"] = client.Flow
-		}
-	default:
-		params["security"] = "none"
-	}
-
-	externalProxies, _ := stream["externalProxy"].([]any)
-
-	if len(externalProxies) > 0 {
-		return s.buildExternalProxyURLLinks(
-			externalProxies,
-			params,
-			security,
-			func(_ map[string]any, dest string, port int) string {
-				return fmt.Sprintf("trojan://%s@%s", password, joinHostPort(dest, port))
-			},
-			func(ep map[string]any) string {
-				return s.endpointRemark(inbound, email, ep, streamNetwork)
-			},
-		)
-	}
-
-	link := fmt.Sprintf("trojan://%s@%s", password, joinHostPort(address, port))
-	return buildLinkWithParams(link, params, s.genRemark(inbound, email, "", streamNetwork))
-}
-
 // encodeUserinfo percent-encodes a userinfo (password/auth) value so it
 // can be safely embedded in a `scheme://<value>@host:port` URL. RFC 3986
 // allows `=` in userinfo as a sub-delim, but several Trojan and Hysteria
@@ -1593,82 +1274,6 @@ func escapeLinkHost(host string) string {
 		}
 	}
 	return sb.String()
-}
-
-func (s *SubService) genShadowsocksLink(inbound *model.Inbound, email string) string {
-	if inbound.Protocol != model.Shadowsocks {
-		return ""
-	}
-	address := s.resolveInboundAddress(inbound)
-	stream := unmarshalStreamSettings(inbound.StreamSettings)
-	client, ok := s.clientForLink(inbound, email)
-	if !ok {
-		return ""
-	}
-
-	settings := s.linkSettings(inbound)
-	inboundPassword, _ := settings["password"].(string)
-	method, _ := settings["method"].(string)
-	streamNetwork, _ := stream["network"].(string)
-	params := make(map[string]string)
-	params["type"] = streamNetwork
-
-	applyShareNetworkParams(stream, streamNetwork, params)
-	if finalmask, ok := stream["finalmask"].(map[string]any); ok {
-		applyFinalMaskParams(finalmask, params)
-	}
-
-	security, _ := stream["security"].(string)
-	if security == "tls" {
-		applyShareTLSParams(stream, params)
-	}
-
-	// SIP002 clients (v2rayN) ignore the xray-native type/headerType/host/path
-	// params and only read `plugin`. Re-encode a TCP http header as obfs-local so
-	// they build a matching tcp/http outbound (v2rayN forces request path "/").
-	if streamNetwork == "tcp" && params["headerType"] == "http" {
-		host := params["host"]
-		delete(params, "type")
-		delete(params, "headerType")
-		delete(params, "host")
-		delete(params, "path")
-		params["plugin"] = "obfs-local;obfs=http;obfs-host=" + host
-	}
-
-	// SIP002 userinfo is base64(method:password). For SIP022 (2022-blake3-*) the
-	// userinfo MUST NOT be base64-encoded; method and password are percent-encoded.
-	var userInfo string
-	if strings.HasPrefix(method, "2022") && s.ss2022Base64Userinfo {
-		userInfo = base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "%s:%s:%s", method, inboundPassword, client.Password))
-	} else if strings.HasPrefix(method, "2022") {
-		userInfo = fmt.Sprintf("%s:%s:%s",
-			url.QueryEscape(method),
-			url.QueryEscape(inboundPassword),
-			url.QueryEscape(client.Password))
-	} else {
-		userInfo = base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "%s:%s", method, client.Password))
-	}
-
-	externalProxies, _ := stream["externalProxy"].([]any)
-
-	if len(externalProxies) > 0 {
-		proxyParams := cloneStringMap(params)
-		proxyParams["security"] = security
-		return s.buildExternalProxyURLLinks(
-			externalProxies,
-			proxyParams,
-			security,
-			func(_ map[string]any, dest string, port int) string {
-				return fmt.Sprintf("ss://%s@%s", userInfo, joinHostPort(dest, port))
-			},
-			func(ep map[string]any) string {
-				return s.endpointRemark(inbound, email, ep, streamNetwork)
-			},
-		)
-	}
-
-	link := fmt.Sprintf("ss://%s@%s", userInfo, joinHostPort(address, inbound.Port))
-	return buildLinkWithParams(link, params, s.genRemark(inbound, email, "", streamNetwork))
 }
 
 func (s *SubService) genHysteriaLink(inbound *model.Inbound, email string) string {
@@ -2027,67 +1632,6 @@ func applyShareNetworkParams(stream map[string]any, streamNetwork string, params
 	}
 }
 
-// applyXhttpExtraObj copies the bidirectional xhttp settings into the
-// VMess base64 JSON link object. VMess supports arbitrary keys, so we
-// flatten the SplitHTTPConfig "extra" fields directly onto obj.
-func applyXhttpExtraObj(xhttp map[string]any, obj map[string]any) {
-	if xpb, ok := xhttp["xPaddingBytes"].(string); ok && len(xpb) > 0 {
-		obj["x_padding_bytes"] = xpb
-	}
-	maps.Copy(obj, buildXhttpExtra(xhttp))
-}
-
-func applyVmessNetworkParams(stream map[string]any, network string, obj map[string]any) {
-	obj["net"] = network
-	switch network {
-	case "tcp":
-		tcp, _ := stream["tcpSettings"].(map[string]any)
-		header, _ := tcp["header"].(map[string]any)
-		typeStr, _ := header["type"].(string)
-		obj["type"] = typeStr
-		if typeStr == "http" {
-			request, _ := header["request"].(map[string]any)
-			requestPath, _ := request["path"].([]any)
-			if len(requestPath) > 0 {
-				obj["path"], _ = requestPath[0].(string)
-			}
-			host := ""
-			if response, ok := header["response"].(map[string]any); ok {
-				if respHeaders, ok := response["headers"].(map[string]any); ok {
-					host = searchHost(respHeaders)
-				}
-			}
-			if host == "" {
-				headers, _ := request["headers"].(map[string]any)
-				host = searchHost(headers)
-			}
-			obj["host"] = host
-		}
-	case "kcp":
-		applyKcpShareObj(stream, obj)
-	case "ws":
-		ws, _ := stream["wsSettings"].(map[string]any)
-		applyPathAndHostObj(ws, obj)
-	case "grpc":
-		grpc, _ := stream["grpcSettings"].(map[string]any)
-		obj["path"], _ = grpc["serviceName"].(string)
-		obj["authority"], _ = grpc["authority"].(string)
-		if mm, _ := grpc["multiMode"].(bool); mm {
-			obj["type"] = "multi"
-		}
-	case "httpupgrade":
-		httpupgrade, _ := stream["httpupgradeSettings"].(map[string]any)
-		applyPathAndHostObj(httpupgrade, obj)
-	case "xhttp":
-		xhttp, _ := stream["xhttpSettings"].(map[string]any)
-		applyPathAndHostObj(xhttp, obj)
-		if mode, ok := xhttp["mode"].(string); ok {
-			obj["mode"] = mode
-		}
-		applyXhttpExtraObj(xhttp, obj)
-	}
-}
-
 func applyShareTLSParams(stream map[string]any, params map[string]string) {
 	params["security"] = "tls"
 	tlsSetting, _ := stream["tlsSettings"].(map[string]any)
@@ -2124,46 +1668,6 @@ func applyShareTLSParams(stream map[string]any, params map[string]string) {
 		if csValue, ok := searchKey(tlsSetting, "cipherSuites"); ok {
 			if cs, _ := csValue.(string); cs != "" {
 				params["cs"] = cs
-			}
-		}
-	}
-}
-
-func applyVmessTLSParams(stream map[string]any, obj map[string]any) {
-	tlsSetting, _ := stream["tlsSettings"].(map[string]any)
-	alpns, _ := tlsSetting["alpn"].([]any)
-	if len(alpns) > 0 {
-		var alpn []string
-		for _, a := range alpns {
-			if s, ok := a.(string); ok {
-				alpn = append(alpn, s)
-			}
-		}
-		obj["alpn"] = strings.Join(alpn, ",")
-	}
-	if sniValue, ok := searchKey(tlsSetting, "serverName"); ok {
-		obj["sni"], _ = sniValue.(string)
-	}
-
-	tlsSettings, _ := searchKey(tlsSetting, "settings")
-	if tlsSetting != nil {
-		if fpValue, ok := searchKey(tlsSettings, "fingerprint"); ok {
-			obj["fp"], _ = fpValue.(string)
-		}
-		if echValue, ok := searchKey(tlsSettings, "echConfigList"); ok {
-			if ech, _ := echValue.(string); ech != "" {
-				obj["ech"] = ech
-			}
-		}
-		if vcn, ok := verifyPeerCertByNameValue(tlsSettings); ok {
-			obj["vcn"] = vcn
-		}
-		if pins, ok := pinnedSha256List(tlsSettings); ok {
-			obj["pcs"] = strings.Join(pins, ",")
-		}
-		if csValue, ok := searchKey(tlsSetting, "cipherSuites"); ok {
-			if cs, _ := csValue.(string); cs != "" {
-				obj["cs"] = cs
 			}
 		}
 	}
@@ -2311,63 +1815,6 @@ func fingerprintForCipherSuites(fp, cs string) string {
 		return "unsafe"
 	}
 	return fp
-}
-
-func buildVmessLink(obj map[string]any) string {
-	if cs, _ := obj["cs"].(string); cs != "" {
-		fp, _ := obj["fp"].(string)
-		obj["fp"] = fingerprintForCipherSuites(fp, cs)
-	}
-	jsonStr, _ := json.MarshalIndent(obj, "", "  ")
-	return "vmess://" + base64.StdEncoding.EncodeToString(jsonStr)
-}
-
-func cloneVmessShareObj(baseObj map[string]any, newSecurity string) map[string]any {
-	newObj := map[string]any{}
-	stripReality := newSecurity != "same" && newSecurity != "reality" && baseObj["tls"] == "reality"
-	for key, value := range baseObj {
-		if stripReality {
-			switch key {
-			case "sni", "fp", "pbk", "sid", "spx", "pqv":
-				continue
-			}
-		}
-		if newSecurity == "none" {
-			switch key {
-			case "alpn", "sni", "fp", "pcs", "cs":
-				continue
-			}
-		}
-		newObj[key] = value
-	}
-	return newObj
-}
-
-func applyExternalProxyTLSObj(ep map[string]any, obj map[string]any, security string) {
-	if security != "tls" {
-		return
-	}
-	if sni, ok := externalProxySNI(ep); ok {
-		obj["sni"] = sni
-	}
-	if fp, ok := ep["fingerprint"].(string); ok && fp != "" {
-		obj["fp"] = fp
-	}
-	if alpn, ok := externalProxyALPN(ep["alpn"]); ok {
-		obj["alpn"] = alpn
-	}
-	if pins, ok := externalProxyPins(ep["pinnedPeerCertSha256"]); ok {
-		obj["pcs"] = joinAnyStrings(pins)
-	}
-	if vcn, ok := ep["verifyPeerCertByName"].(string); ok && vcn != "" {
-		obj["vcn"] = vcn
-	}
-	if ech, ok := ep["echConfigList"].(string); ok && ech != "" {
-		obj["ech"] = ech
-	}
-	if cs, ok := externalProxyCipherSuites(ep); ok {
-		obj["cs"] = cs
-	}
 }
 
 func applyExternalProxyTLSParams(ep map[string]any, params map[string]string, security string) {
@@ -2614,19 +2061,6 @@ func joinAnyStrings(items []any) string {
 		}
 	}
 	return strings.Join(parts, ",")
-}
-
-// buildVmessExternalProxyLinks is a thin adapter: it maps the legacy
-// externalProxy entries to []ShareEndpoint and renders them through the unified
-// endpoint path. Kept as a thin shim over the unified endpoint builder so
-// genVmessLink keeps calling one helper (now threading transport through).
-func (s *SubService) buildVmessExternalProxyLinks(externalProxies []any, baseObj map[string]any, inbound *model.Inbound, email string, transport string) string {
-	eps := make([]ShareEndpoint, 0, len(externalProxies))
-	for _, externalProxy := range externalProxies {
-		ep, _ := externalProxy.(map[string]any)
-		eps = append(eps, externalProxyToEndpoint(ep))
-	}
-	return s.buildEndpointVmessLinks(eps, baseObj, inbound, email, transport)
 }
 
 // buildLinkWithParams appends ?query and #fragment to a pre-built

@@ -10,17 +10,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgkern"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/json_util"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/wirecodec"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/snapshotdiag"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/util/json_util"
+	"github.com/poise52/3x-ui/v3/internal/util/wirecodec"
+	"github.com/poise52/3x-ui/v3/internal/web/middleware"
+	"github.com/poise52/3x-ui/v3/internal/web/service"
+	"github.com/poise52/3x-ui/v3/internal/web/session"
+	"github.com/poise52/3x-ui/v3/internal/web/snapshotdiag"
+	"github.com/poise52/3x-ui/v3/internal/web/websocket"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 
 	"github.com/gin-gonic/gin"
 )
@@ -120,7 +119,6 @@ func (a *InboundController) initRouter(g *gin.RouterGroup) {
 	g.POST("/:id/guardedRemark", a.reconcileInboundRemark)
 	g.GET(inboundPeerExportRoute, a.exportInboundPeers)
 	g.GET("/:id/fallbacks", a.getFallbacks)
-	g.GET("/amneziawgKernelReadiness", a.getAmneziaWGKernelReadiness)
 
 	g.POST("/add", a.addInbound)
 	g.POST("/del/:id", a.delInbound)
@@ -230,12 +228,6 @@ func (a *InboundController) getInboundCatalog(c *gin.Context) {
 		return
 	}
 	jsonObj(c, options, nil)
-}
-
-// getAmneziaWGKernelReadiness reports whether this host can run an AmneziaWG
-// inbound on the kernel module, so the form can disable the toggle and say why.
-func (a *InboundController) getAmneziaWGKernelReadiness(c *gin.Context) {
-	jsonObj(c, amneziawgkern.HostReadiness(), nil)
 }
 
 // getInbound retrieves a specific inbound by its ID.

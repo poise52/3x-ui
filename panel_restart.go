@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/util/sys"
+	"github.com/poise52/3x-ui/v3/internal/util/sys"
 )
 
 // Each listener can take up to 30 seconds to drain ordinary HTTP traffic.

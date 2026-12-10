@@ -21,17 +21,16 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/amneziawg"
-	"github.com/mhsanaei/3x-ui/v3/internal/crypto/nodetoken"
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/json_util"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/wirecodec"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/snapshotdiag"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/crypto/nodetoken"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/util/json_util"
+	"github.com/poise52/3x-ui/v3/internal/util/netsafe"
+	"github.com/poise52/3x-ui/v3/internal/util/wirecodec"
+	"github.com/poise52/3x-ui/v3/internal/web/entity"
+	"github.com/poise52/3x-ui/v3/internal/web/snapshotdiag"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 )
 
 const remoteHTTPTimeout = 10 * time.Second
@@ -236,26 +235,6 @@ func (r *Remote) recordCapsLocked(caps []string, configLimit int) {
 	r.configLimit = configLimit
 }
 
-// requireAmneziaWGKernel refuses to push a kernel-mode AmneziaWG inbound to a
-// node that would drop the flag and silently serve it on the embedded datapath.
-func (r *Remote) requireAmneziaWGKernel(ctx context.Context, ib *model.Inbound) error {
-	if ib.Protocol != model.AmneziaWG {
-		return nil
-	}
-	var settings amneziawg.InboundSettings
-	if err := json.Unmarshal([]byte(ib.Settings), &settings); err != nil || settings.Server == nil || !settings.Server.KernelMode {
-		return nil
-	}
-	supported, err := r.nodeSupports(ctx, wirecodec.CapAmneziaWGKernel)
-	if err != nil {
-		return err
-	}
-	if !supported {
-		return fmt.Errorf("node %s does not support AmneziaWG kernel mode; upgrade its panel or switch the inbound to the embedded datapath", r.node.Name)
-	}
-	return nil
-}
-
 func (r *Remote) nodeSupports(ctx context.Context, capability string) (bool, error) {
 	r.mu.RLock()
 	caps := r.nodeCaps
@@ -272,9 +251,6 @@ func (r *Remote) nodeSupports(ctx context.Context, capability string) (bool, err
 }
 
 func (r *Remote) checkInboundCapabilities(ctx context.Context, ib *model.Inbound) error {
-	if err := r.requireAmneziaWGKernel(ctx, ib); err != nil {
-		return err
-	}
 	if inboundHasWireguardDevices(ib) {
 		if err := r.requireWireguardDevices(ctx); err != nil {
 			return err

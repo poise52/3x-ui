@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/web/runtime"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -34,7 +34,6 @@ func (s *InboundService) AddTraffic(inboundTraffics []*xray.Traffic, clientTraff
 func (s *InboundService) addTraffic(account func(*gorm.DB) error) (needRestart bool, clientsDisabled bool, err error) {
 	var remotePlans []trafficInboundUpdatePlan
 	var remoteTurns []*nodeConfigTurn
-	var renewed []string
 	committed := false
 	// The periodic poll takes the background lane: an operator's save or reset
 	// queued while a poll runs must not sit behind the next merge batch.
@@ -50,7 +49,7 @@ func (s *InboundService) addTraffic(account func(*gorm.DB) error) (needRestart b
 		// safeApply can recover a panic during maintenance after accounting committed.
 		committed = true
 		var inner error
-		needRestart, clientsDisabled, remotePlans, renewed, inner = s.maintainTrafficLocked()
+		needRestart, clientsDisabled, remotePlans, _, inner = s.maintainTrafficLocked()
 		if inner == nil {
 			remoteTurns = reserveTrafficRemoteTurns(remotePlans)
 		}
@@ -70,7 +69,6 @@ func (s *InboundService) addTraffic(account func(*gorm.DB) error) (needRestart b
 			}
 		}
 	}()
-	s.resetMtprotoClientQuotas(renewed)
 	// Off the serial writer: a hanging node must not stall traffic accounting.
 	needRestart = s.applyTrafficRemotePlans(remotePlans, remoteTurns) || needRestart
 	dispatchRemoteDepletion()
@@ -550,9 +548,6 @@ func (s *InboundService) autoRenewClients(tx *gorm.DB, mutationBatch *trafficMut
 			continue
 		}
 		cipher := ""
-		if inbounds[inbound_index].Protocol == model.Shadowsocks {
-			cipher, _ = settings["method"].(string)
-		}
 		for client_index := range clients {
 			c := clients[client_index].(map[string]any)
 			email, _ := c["email"].(string)
@@ -799,9 +794,6 @@ func (s *InboundService) ResetClientTrafficByEmail(clientEmail string) error {
 			return tx.Where("email = ?", clientEmail).Delete(&model.NodeClientTraffic{}).Error
 		})
 	})
-	if err == nil {
-		s.resetMtprotoClientQuota(clientEmail)
-	}
 	return err
 }
 
@@ -813,7 +805,6 @@ func (s *InboundService) ResetClientTraffic(id int, clientEmail string) (needRes
 		return inner
 	})
 	if err == nil {
-		s.resetMtprotoClientQuota(clientEmail)
 		// Siblings on other nodes are delivered by their own inbound's reset.
 		if ownNode != nil {
 			s.deliverNodeResetsNow([]int{*ownNode})
@@ -859,14 +850,6 @@ func (s *InboundService) resetClientTrafficLocked(id int, clientEmail string) (b
 	if entry != nil && !handDisabled && (!entry.Enable || !traffic.Enable) {
 		flipStoredEntry = true
 		cipher := ""
-		if string(inbound.Protocol) == "shadowsocks" {
-			var oldSettings map[string]any
-			err = json.Unmarshal([]byte(inbound.Settings), &oldSettings)
-			if err != nil {
-				return false, nil, err
-			}
-			cipher, _ = oldSettings["method"].(string)
-		}
 		if inbound.NodeID != nil {
 			reenableNodeID = inbound.NodeID
 		} else {

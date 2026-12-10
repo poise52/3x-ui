@@ -27,14 +27,12 @@ import {
   withoutClients,
 } from '@/lib/xray/inbound-form-adapter';
 import { createDefaultInboundSettings } from '@/lib/xray/inbound-defaults';
-import { generateAwgObfuscation } from '@/lib/xray/amneziawg-obfuscation';
 import { composeInboundTag, isAutoInboundTag, type InboundTagInput } from '@/lib/xray/inbound-tag';
 import {
   canEnableReality,
   canEnableSniffing,
   canEnableStream,
   canEnableTls,
-  isSS2022,
 } from '@/lib/xray/protocol-capabilities';
 import {
   InboundDbFieldsSchema,
@@ -69,16 +67,11 @@ import './InboundFormModal.css';
 import { AdvancedAllEditor, AdvancedSliceEditor } from './advanced-editors';
 import { formatInboundIssue, formatInboundValidation } from './formatValidationError';
 import {
-  AmneziawgFields,
-  HttpFields,
   HysteriaFields,
   MasqueSettingsFields,
   MasqueStreamFields,
   MixedFields,
-  MtprotoFields,
-  ShadowsocksFields,
   TuicFields,
-  TunFields,
   TunnelFields,
   VlessFields,
   WireguardFields,
@@ -291,11 +284,6 @@ export default function InboundFormModal({
   const nodeShareOptionAvailable = selectableNodes.length > 0 && isNodeEligible;
   const vlessDecryption = useWatch({ control, name: 'settings.decryption' }) ?? '';
   const vlessEncryption = useWatch({ control, name: 'settings.encryption' }) ?? '';
-  const ssMethod = useWatch({ control, name: 'settings.method' });
-  const isSSWith2022 = isSS2022({
-    protocol,
-    settings: typeof ssMethod === 'string' ? { method: ssMethod } : {},
-  });
   const mixedUdpOn = (useWatch({ control, name: 'settings.udp' }) ?? false) as boolean;
   const network = (useWatch({ control, name: 'streamSettings.network' }) ?? '') as string;
   const security = (useWatch({ control, name: 'streamSettings.security' }) ?? 'none') as string;
@@ -321,7 +309,6 @@ export default function InboundFormModal({
   const wNodeId = useWatch({ control, name: 'nodeId' }) ?? null;
   const shareAddrStrategy = useWatch({ control, name: 'shareAddrStrategy' }) ?? 'node';
   const wTag = (useWatch({ control, name: 'tag' }) ?? '') as string;
-  const wSsNetwork = useWatch({ control, name: 'settings.network' });
   const wTunnelNetwork = useWatch({ control, name: 'settings.allowedNetwork' });
   const wTotal = (useWatch({ control, name: 'total' }) as number | undefined) ?? 0;
   const wExpiry = (useWatch({ control, name: 'expiryTime' }) as number | undefined) ?? 0;
@@ -334,13 +321,13 @@ export default function InboundFormModal({
     nodeId: typeof wNodeId === 'number' ? wNodeId : null,
     protocol,
     streamSettings: { network },
-    settings: { network: wSsNetwork, allowedNetwork: wTunnelNetwork, udp: mixedUdpOn },
+    settings: { allowedNetwork: wTunnelNetwork, udp: mixedUdpOn },
   });
   const hasVlessDecryption =
     protocol === Protocols.VLESS && vlessDecryption !== '' && vlessDecryption !== 'none';
   const isFallbackHost =
     !hasVlessDecryption &&
-    (protocol === Protocols.VLESS || protocol === Protocols.TROJAN) &&
+    protocol === Protocols.VLESS &&
     network === 'tcp' &&
     (security === 'tls' || security === 'reality');
 
@@ -387,41 +374,6 @@ export default function InboundFormModal({
   const regenInboundWg = () => {
     const kp = Wireguard.generateKeypair();
     setV('settings.secretKey', kp.privateKey);
-  };
-
-  // AmneziaWG uses the same Curve25519 keys as WireGuard, just nested under
-  // settings.server instead of flat on settings — see amneziawg.ts. Unlike
-  // WireGuard's Xray-native inbound (which re-derives its public key at
-  // runtime and never stores one), AmneziaWG's server.publicKey is a real,
-  // persisted field the Go backend reads directly, so it must be kept in
-  // sync even when the user free-types a new private key instead of using
-  // the regenerate button.
-  const awgPrivateKey = useWatch({ control, name: 'settings.server.privateKey' });
-  const awgPubKey =
-    typeof awgPrivateKey === 'string' && awgPrivateKey.length > 0
-      ? Wireguard.generateKeypair(awgPrivateKey).publicKey
-      : '';
-
-  useEffect(() => {
-    if (protocol === Protocols.AMNEZIAWG) {
-      setV('settings.server.publicKey', awgPubKey);
-    }
-    /* eslint-disable-next-line react-hooks/exhaustive-deps */
-  }, [awgPubKey, protocol]);
-
-  const regenInboundAwg = () => {
-    const kp = Wireguard.generateKeypair();
-    setV('settings.server.privateKey', kp.privateKey);
-    setV('settings.server.publicKey', kp.publicKey);
-  };
-
-  // Randomizes the AmneziaWG 3.1 obfuscation set client-side; the shared
-  // generator mirrors the Go backend's amneziawg.GenerateObfuscation31.
-  const regenInboundAwgObfuscation = () => {
-    const obf = generateAwgObfuscation();
-    for (const [field, value] of Object.entries(obf)) {
-      setV(`settings.server.${field}`, value);
-    }
   };
 
   const matchesVlessAuth = (
@@ -494,11 +446,7 @@ export default function InboundFormModal({
       settings: (initial.settings ?? {}) as Record<string, unknown>,
     });
     lastWrittenTagRef.current = initialTag;
-    if (
-      mode === 'edit' &&
-      dbInbound &&
-      (dbInbound.protocol === Protocols.VLESS || dbInbound.protocol === Protocols.TROJAN)
-    ) {
+    if (mode === 'edit' && dbInbound && dbInbound.protocol === Protocols.VLESS) {
       loadFallbacks(dbInbound.id);
     } else {
       loadFallbacks(null);
@@ -522,7 +470,7 @@ export default function InboundFormModal({
       setV('tag', next);
     }
     /* eslint-disable-next-line react-hooks/exhaustive-deps */
-  }, [open, wPort, wNodeId, protocol, network, mixedUdpOn, wSsNetwork, wTunnelNetwork]);
+  }, [open, wPort, wNodeId, protocol, network, mixedUdpOn, wTunnelNetwork]);
 
   /*
    * Keep the strategy value inside the visible option set: when `node` isn't
@@ -536,11 +484,6 @@ export default function InboundFormModal({
     if (!open) return;
     if (!protocol) return;
     const current = getV('shareAddrStrategy') as InboundFormValues['shareAddrStrategy'] | undefined;
-    if (protocol === Protocols.MTPROTO) {
-      if (current !== 'listen') setV('shareAddrStrategy', 'listen');
-      if (getV('shareAddr')) setV('shareAddr', '');
-      return;
-    }
     if (!availableNodesFetched) return;
     if (!nodeShareOptionAvailable && (current ?? 'node') === 'node') {
       setV('shareAddrStrategy', 'listen');
@@ -738,38 +681,33 @@ export default function InboundFormModal({
         <Input placeholder={t('pages.inbounds.monitorDesc')} />
       </FormField>
 
-      {protocol !== Protocols.MTPROTO && (
-        <>
-          <FormField
-            name="shareAddrStrategy"
-            label={t('pages.inbounds.form.shareAddrStrategy')}
-            tooltip={t('pages.inbounds.form.shareAddrStrategyHelp')}
-          >
-            <NativeSelect
-              options={SHARE_ADDR_STRATEGIES.filter(
-                (strategy) => strategy !== 'node' || nodeShareOptionAvailable,
-              ).map((strategy) => ({
-                value: strategy,
-                label: t(`pages.inbounds.form.shareAddrStrategyOptions.${strategy}`),
-              }))}
-            />
-          </FormField>
+      <FormField
+        name="shareAddrStrategy"
+        label={t('pages.inbounds.form.shareAddrStrategy')}
+        tooltip={t('pages.inbounds.form.shareAddrStrategyHelp')}
+      >
+        <NativeSelect
+          options={SHARE_ADDR_STRATEGIES.filter(
+            (strategy) => strategy !== 'node' || nodeShareOptionAvailable,
+          ).map((strategy) => ({
+            value: strategy,
+            label: t(`pages.inbounds.form.shareAddrStrategyOptions.${strategy}`),
+          }))}
+        />
+      </FormField>
 
-          {shareAddrStrategy === 'custom' && (
-            <FormField
-              name="shareAddr"
-              label={t('pages.inbounds.form.shareAddr')}
-              tooltip={t('pages.inbounds.form.shareAddrHelp')}
-              rules={{
-                validate: (value) =>
-                  isValidShareAddrInput(String(value ?? '')) ||
-                  t('pages.inbounds.form.shareAddrHelp'),
-              }}
-            >
-              <Input placeholder="edge.example.com" />
-            </FormField>
-          )}
-        </>
+      {shareAddrStrategy === 'custom' && (
+        <FormField
+          name="shareAddr"
+          label={t('pages.inbounds.form.shareAddr')}
+          tooltip={t('pages.inbounds.form.shareAddrHelp')}
+          rules={{
+            validate: (value) =>
+              isValidShareAddrInput(String(value ?? '')) || t('pages.inbounds.form.shareAddrHelp'),
+          }}
+        >
+          <Input placeholder="edge.example.com" />
+        </FormField>
       )}
 
       <FormField
@@ -900,28 +838,13 @@ export default function InboundFormModal({
         <WireguardFields wgPubKey={wgPubKey} regenInboundWg={regenInboundWg} />
       )}
 
-      {protocol === Protocols.AMNEZIAWG && (
-        <AmneziawgFields
-          awgPubKey={awgPubKey}
-          regenInboundAwg={regenInboundAwg}
-          regenInboundAwgObfuscation={regenInboundAwgObfuscation}
-        />
-      )}
-
       {protocol === Protocols.TUIC && <TuicFields />}
 
       {protocol === Protocols.MASQUE && <MasqueSettingsFields />}
 
-      {protocol === Protocols.TUN && <TunFields />}
-
       {protocol === Protocols.TUNNEL && <TunnelFields />}
 
-      {protocol === Protocols.HTTP && <HttpFields />}
       {protocol === Protocols.MIXED && <MixedFields mixedUdpOn={mixedUdpOn} />}
-
-      {protocol === Protocols.MTPROTO && <MtprotoFields />}
-
-      {protocol === Protocols.SHADOWSOCKS && <ShadowsocksFields isSSWith2022={isSSWith2022} />}
 
       {protocol === Protocols.VLESS && (
         <VlessFields
@@ -944,7 +867,7 @@ export default function InboundFormModal({
           title={t('pages.inbounds.fallbacks.decryptionConflict')}
         />
       )}
-      {(protocol === Protocols.VLESS || protocol === Protocols.TROJAN) &&
+      {protocol === Protocols.VLESS &&
         network === 'tcp' &&
         !hasVlessDecryption &&
         !isFallbackHost && (
@@ -1293,14 +1216,9 @@ export default function InboundFormModal({
                 ...((
                   [
                     Protocols.VLESS,
-                    Protocols.SHADOWSOCKS,
-                    Protocols.HTTP,
                     Protocols.MIXED,
                     Protocols.TUNNEL,
-                    Protocols.TUN,
                     Protocols.WIREGUARD,
-                    Protocols.MTPROTO,
-                    Protocols.AMNEZIAWG,
                     Protocols.TUIC,
                     Protocols.MASQUE,
                   ] as string[]

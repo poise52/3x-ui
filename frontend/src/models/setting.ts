@@ -201,7 +201,6 @@ export class AllSetting {
   hasLdapPassword = false;
   hasApiToken = false;
   hasWarpSecret = false;
-  hasNordSecret = false;
   hasSmtpPassword = false;
   clearTgBotToken = false;
   clearLdapPassword = false;

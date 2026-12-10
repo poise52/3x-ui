@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/random"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/util/random"
 )
 
 // rawClientHeader captures only hot-path fields when scanning bystander client
@@ -133,28 +133,6 @@ func (d *rawSettingsDoc) encodeCompact() (string, error) {
 		return "", err
 	}
 	return string(out), nil
-}
-
-// applyShadowsocksMethodToClientMaps sets or strips the legacy "method" field on
-// raw client maps matching applyShadowsocksClientMethod semantics.
-func applyShadowsocksMethodToClientMaps(clients []map[string]any, method string) {
-	is2022 := strings.HasPrefix(method, "2022-blake3-")
-	for _, cm := range clients {
-		if cm == nil {
-			continue
-		}
-		if is2022 {
-			delete(cm, "method")
-			continue
-		}
-		if method == "" {
-			continue
-		}
-		if existing, _ := cm["method"].(string); existing != "" {
-			continue
-		}
-		cm["method"] = method
-	}
 }
 
 type clientSpan struct {
@@ -1251,28 +1229,17 @@ func patchClientSlice(rawSlice string, nowMs int64, mutate func(entry map[string
 
 func validateClientProtocolCredentials(protocol model.Protocol, client model.Client) error {
 	switch protocol {
-	case model.Trojan, model.MASQUE:
+	case model.MASQUE:
 		if client.Password == "" {
-			return common.NewError("empty client ID")
-		}
-	case model.Shadowsocks:
-		if client.Email == "" {
 			return common.NewError("empty client ID")
 		}
 	case model.Hysteria:
 		if client.Auth == "" {
 			return common.NewError("empty client ID")
 		}
-	case model.WireGuard, model.AmneziaWG:
+	case model.WireGuard:
 		if client.PublicKey == "" {
 			return common.NewError("wireguard client requires a key")
-		}
-	case model.MTProto:
-		if client.Secret == "" {
-			return common.NewError("mtproto client requires a secret")
-		}
-		if client.AdTag != "" && !model.ValidMtprotoAdTag(client.AdTag) {
-			return common.NewError("mtproto client ad tag must be 32 hex characters")
 		}
 	case model.TUIC:
 		if client.ID == "" {

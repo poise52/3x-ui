@@ -31,7 +31,6 @@ const FIELD_KEYS: Record<string, string> = {
   renewalPlan: 'pages.clients.fieldRenewalPlan',
   limitIp: 'pages.clients.fieldLimitIp',
   limitHwid: 'pages.clients.fieldLimitHwid',
-  adTag: 'pages.clients.fieldAdTag',
   group: 'pages.clients.fieldGroup',
 };
 

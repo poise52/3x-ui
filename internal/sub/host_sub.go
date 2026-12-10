@@ -8,9 +8,9 @@ import (
 	"math/big"
 	"slices"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
 )
 
 // hostBinding is how a client's host binding applies to one inbound.
@@ -514,14 +514,6 @@ func applyEndpointFinalMask(e ShareEndpoint, params map[string]string) {
 	}
 }
 
-// applyEndpointFinalMaskObj is applyEndpointFinalMask for the VMess object form.
-func applyEndpointFinalMaskObj(e ShareEndpoint, obj map[string]any) {
-	baseFm, _ := obj["fm"].(string)
-	if merged, ok := endpointFinalMask(e, baseFm); ok {
-		obj["fm"] = merged
-	}
-}
-
 func endpointFinalMask(e ShareEndpoint, baseFm string) (string, bool) {
 	if e.ep == nil {
 		return "", false
@@ -542,21 +534,4 @@ func endpointFinalMask(e ShareEndpoint, baseFm string) (string, bool) {
 		}
 	}
 	return marshalFinalMask(mergeFinalMask(base, masks))
-}
-
-// applyEndpointHostPathObj is applyEndpointHostPath for the VMess object form.
-func applyEndpointHostPathObj(e ShareEndpoint, obj map[string]any) {
-	if e.ep == nil {
-		return
-	}
-	if h, ok := e.ep["hostHeader"].(string); ok && h != "" {
-		if _, exists := obj["host"]; exists {
-			obj["host"] = h
-		}
-	}
-	if p, ok := e.ep["path"].(string); ok && p != "" {
-		if _, exists := obj["path"]; exists {
-			obj["path"] = p
-		}
-	}
 }

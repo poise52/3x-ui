@@ -1,12 +1,9 @@
 import { z } from 'zod';
 
 import { PortSchema, SniffingSchema, type Sniffing } from '@/schemas/primitives';
-import { SSMethodSchema } from '@/schemas/protocols/shared/shadowsocks';
-import { VmessSecuritySchema } from '@/schemas/protocols/shared/vmess';
 import { SecuritySettingsSchema } from '@/schemas/protocols/security';
 import { NetworkSettingsSchema, StreamExtrasSchema } from '@/schemas/protocols/stream';
 import {
-  AmneziaWGOutboundSettingsSchema,
   BlackholeResponseTypeSchema,
   DNSRuleActionSchema,
   FreedomFinalRuleActionSchema,
@@ -14,14 +11,6 @@ import {
   FreedomNoiseSchema,
   OutboundDomainStrategySchema,
 } from '@/schemas/protocols/outbound';
-
-export const VmessOutboundFormSettingsSchema = z.object({
-  address: z.string().default(''),
-  port: PortSchema.default(443),
-  id: z.string().default(''),
-  security: VmessSecuritySchema.default('auto'),
-});
-export type VmessOutboundFormSettings = z.infer<typeof VmessOutboundFormSettingsSchema>;
 
 // Reverse sniffing (VLESS) and loopback sniffing share the canonical
 // SniffingSchema — the same definition the inbound Sniffing tab uses — so
@@ -47,23 +36,6 @@ export const VlessOutboundFormSettingsSchema = z.object({
   testseed: z.array(z.number().int().positive()).default([]),
 });
 export type VlessOutboundFormSettings = z.infer<typeof VlessOutboundFormSettingsSchema>;
-
-export const TrojanOutboundFormSettingsSchema = z.object({
-  address: z.string().default(''),
-  port: PortSchema.default(443),
-  password: z.string().default(''),
-});
-export type TrojanOutboundFormSettings = z.infer<typeof TrojanOutboundFormSettingsSchema>;
-
-export const ShadowsocksOutboundFormSettingsSchema = z.object({
-  address: z.string().default(''),
-  port: PortSchema.default(443),
-  password: z.string().default(''),
-  method: SSMethodSchema.default('2022-blake3-aes-128-gcm'),
-  uot: z.boolean().default(false),
-  UoTVersion: z.number().int().min(1).max(2).default(1),
-});
-export type ShadowsocksOutboundFormSettings = z.infer<typeof ShadowsocksOutboundFormSettingsSchema>;
 
 // SOCKS / HTTP: panel only supports a single server, with optionally one
 // user (the adapter emits users: [] when user is empty).
@@ -110,11 +82,6 @@ export const WireguardOutboundFormSettingsSchema = z.object({
   noKernelTun: z.boolean().default(false),
 });
 export type WireguardOutboundFormSettings = z.infer<typeof WireguardOutboundFormSettingsSchema>;
-
-// Re-export under the form name: the form state IS the wire shape (flat
-// obfuscation fields, same as the inbound server block), so no rename layer.
-export const AmneziaWGOutboundFormSettingsSchema = AmneziaWGOutboundSettingsSchema;
-export type AmneziaWGOutboundFormSettings = z.infer<typeof AmneziaWGOutboundFormSettingsSchema>;
 
 // Hysteria outbound carries the connect target only; transport-layer knobs
 // (auth, congestion, up/down, hop port, timeouts) ride on stream.hysteria.
@@ -198,14 +165,10 @@ export type LoopbackOutboundFormSettings = z.infer<typeof LoopbackOutboundFormSe
 // Discriminated union on `protocol`. Same tagged-wrapper pattern as the
 // inbound side: each branch is { protocol: literal, settings: <flat> }.
 export const OutboundFormSettingsSchema = z.discriminatedUnion('protocol', [
-  z.object({ protocol: z.literal('vmess'), settings: VmessOutboundFormSettingsSchema }),
   z.object({ protocol: z.literal('vless'), settings: VlessOutboundFormSettingsSchema }),
-  z.object({ protocol: z.literal('trojan'), settings: TrojanOutboundFormSettingsSchema }),
-  z.object({ protocol: z.literal('shadowsocks'), settings: ShadowsocksOutboundFormSettingsSchema }),
   z.object({ protocol: z.literal('socks'), settings: SocksOutboundFormSettingsSchema }),
   z.object({ protocol: z.literal('http'), settings: HttpOutboundFormSettingsSchema }),
   z.object({ protocol: z.literal('wireguard'), settings: WireguardOutboundFormSettingsSchema }),
-  z.object({ protocol: z.literal('amneziawg'), settings: AmneziaWGOutboundFormSettingsSchema }),
   z.object({ protocol: z.literal('hysteria'), settings: HysteriaOutboundFormSettingsSchema }),
   z.object({ protocol: z.literal('masque'), settings: MasqueOutboundFormSettingsSchema }),
   z.object({ protocol: z.literal('freedom'), settings: FreedomOutboundFormSettingsSchema }),

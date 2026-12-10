@@ -13,9 +13,8 @@ import (
 	"github.com/goccy/go-json"
 	yaml "github.com/goccy/go-yaml"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/amneziawg"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	wgutil "github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	wgutil "github.com/poise52/3x-ui/v3/internal/util/wireguard"
 )
 
 type SubClashService struct {
@@ -244,98 +243,9 @@ func legacyClashProxies(proxies []map[string]any) []map[string]any {
 	return compatible
 }
 
-func legacyClashProxy(proxy map[string]any) map[string]any {
-	proxyType, _ := proxy["type"].(string)
-	network, _ := proxy["network"].(string)
-	if _, reality := proxy["reality-opts"]; reality {
-		return nil
-	}
-	// Legacy Clash would treat Mihomo's HTTPUpgrade options as ordinary WebSocket.
-	if opts, ok := proxy["ws-opts"].(map[string]any); ok && opts["v2ray-http-upgrade"] == true {
-		return nil
-	}
-
-	var fields []string
-	var cipher string
-	switch proxyType {
-	case "vmess":
-		if !legacyClashNetwork(network) || !legacyVmessCipher(proxy["cipher"]) {
-			return nil
-		}
-		fields = []string{
-			"name", "type", "server", "port", "uuid", "alterId", "cipher", "udp",
-			"network", "tls", "skip-cert-verify", "servername", "grpc-opts", "ws-opts",
-		}
-	case "trojan":
-		tls, _ := proxy["tls"].(bool)
-		if !tls || !legacyClashNetwork(network) {
-			return nil
-		}
-		fields = []string{
-			"name", "type", "server", "port", "password", "alpn", "sni", "skip-cert-verify",
-			"udp", "network", "grpc-opts", "ws-opts",
-		}
-	case "ss":
-		tls, _ := proxy["tls"].(bool)
-		cipher = legacyShadowsocksCipher(proxy["cipher"])
-		if (network != "" && network != "tcp") || tls || cipher == "" {
-			return nil
-		}
-		// Legacy endpoints directly block obfs nodes.
-		if plugin, _ := proxy["plugin"].(string); plugin == "obfs" {
-			return nil
-		}
-		fields = []string{"name", "type", "server", "port", "password", "cipher", "udp", "plugin", "plugin-opts"}
-	default:
-		return nil
-	}
-
-	filtered := make(map[string]any, len(fields))
-	for _, field := range fields {
-		if value, exists := proxy[field]; exists {
-			filtered[field] = value
-		}
-	}
-	if proxyType == "ss" {
-		filtered["cipher"] = cipher
-	}
-	return filtered
-}
-
-func legacyClashNetwork(network string) bool {
-	switch network {
-	case "", "tcp", "ws", "grpc":
-		return true
-	default:
-		return false
-	}
-}
-
-func legacyVmessCipher(value any) bool {
-	cipher, _ := value.(string)
-	switch strings.ToLower(strings.TrimSpace(cipher)) {
-	case "auto", "aes-128-gcm", "chacha20-poly1305", "none":
-		return true
-	default:
-		return false
-	}
-}
-
-func legacyShadowsocksCipher(value any) string {
-	cipher, _ := value.(string)
-	cipher = strings.ToLower(strings.TrimSpace(cipher))
-	switch cipher {
-	case "chacha20-poly1305":
-		return "chacha20-ietf-poly1305"
-	case "aes-128-gcm", "aes-192-gcm", "aes-256-gcm",
-		"aes-128-cfb", "aes-192-cfb", "aes-256-cfb",
-		"aes-128-ctr", "aes-192-ctr", "aes-256-ctr",
-		"rc4-md5", "chacha20-ietf", "xchacha20",
-		"chacha20-ietf-poly1305", "xchacha20-ietf-poly1305":
-		return cipher
-	default:
-		return ""
-	}
+func legacyClashProxy(_ map[string]any) map[string]any {
+	// Legacy Clash filter: none of the kept protocols (vless, hysteria, wireguard, tuic, masque) are supported in legacy Clash mode.
+	return nil
 }
 
 // ensureUniqueProxyNames keeps every proxy "name" non-empty and unique:
@@ -477,9 +387,6 @@ func (s *SubClashService) buildProxy(subReq *SubService, inbound *model.Inbound,
 	if inbound.Protocol == model.TUIC {
 		return s.buildTuicProxy(subReq, inbound, client, ep)
 	}
-	if inbound.Protocol == model.AmneziaWG {
-		return s.buildAmneziaWGProxy(subReq, inbound, client, ep)
-	}
 
 	network, _ := stream["network"].(string)
 
@@ -491,11 +398,6 @@ func (s *SubClashService) buildProxy(subReq *SubService, inbound *model.Inbound,
 	}
 
 	switch inbound.Protocol {
-	case model.VMESS:
-		proxy["type"] = "vmess"
-		proxy["uuid"] = client.ID
-		proxy["alterId"] = 0
-		proxy["cipher"] = normalizeVmessSecurity(client.Security)
 	case model.VLESS:
 		proxy["type"] = "vless"
 		proxy["uuid"] = applyVlessRoute(client.ID, hostVlessRoute(ep))
@@ -508,23 +410,6 @@ func (s *SubClashService) buildProxy(subReq *SubService, inbound *model.Inbound,
 			encryption = strings.TrimSpace(encryption)
 			if encryption != "" && encryption != "none" {
 				proxy["encryption"] = encryption
-			}
-		}
-	case model.Trojan:
-		proxy["type"] = "trojan"
-		proxy["password"] = client.Password
-	case model.Shadowsocks:
-		proxy["type"] = "ss"
-		proxy["password"] = client.Password
-		inboundSettings := subReq.linkSettings(inbound)
-		method, _ := inboundSettings["method"].(string)
-		if method == "" {
-			return nil
-		}
-		proxy["cipher"] = method
-		if strings.HasPrefix(method, "2022") {
-			if serverPassword, ok := inboundSettings["password"].(string); ok && serverPassword != "" {
-				proxy["password"] = fmt.Sprintf("%s:%s", serverPassword, client.Password)
 			}
 		}
 	default:
@@ -782,16 +667,6 @@ func (s *SubClashService) buildTuicProxy(subReq *SubService, inbound *model.Inbo
 	return proxy
 }
 
-// amneziaWGClientAddresses prefers this inbound's own settings entry over the
-// shared clients.wg_allowed_ips column, which for an identity attached to both
-// a wireguard and an amneziawg inbound holds the other one's address.
-func amneziaWGClientAddresses(subReq *SubService, inbound *model.Inbound, client model.Client) []string {
-	if own, ok := subReq.clientForLink(inbound, client.Email); ok && len(own.AllowedIPs) > 0 {
-		return own.AllowedIPs
-	}
-	return client.AllowedIPs
-}
-
 // allBareIPs reports whether every entry is a plain IP address — no port,
 // scheme, and no zone, which mihomo brackets into a udp:// URL it then rejects.
 func allBareIPs(servers []string) bool {
@@ -802,157 +677,6 @@ func allBareIPs(servers []string) bool {
 		}
 	}
 	return true
-}
-
-// buildAmneziaWGProxy emits a mihomo Clash entry for an AmneziaWG inbound:
-// type stays "wireguard", the obfuscation rides in amnezia-wg-option.
-func (s *SubClashService) buildAmneziaWGProxy(subReq *SubService, inbound *model.Inbound, client model.Client, ep map[string]any) map[string]any {
-	if client.PrivateKey == "" {
-		return nil
-	}
-
-	server := subReq.amneziaWGServerForLink(inbound)
-	if server == nil {
-		return nil
-	}
-
-	proxy := map[string]any{
-		"name":        subReq.endpointRemark(inbound, client.Email, ep, ""),
-		"type":        "wireguard",
-		"server":      inbound.Listen,
-		"port":        inbound.Port,
-		"udp":         true,
-		"private-key": client.PrivateKey,
-	}
-
-	if server.PublicKey != "" {
-		proxy["public-key"] = server.PublicKey
-	}
-	if client.PreSharedKey != "" {
-		proxy["pre-shared-key"] = client.PreSharedKey
-	}
-	if ka, ok := keepAliveForScalarExport(client); ok {
-		proxy["persistent-keepalive"] = ka
-	}
-
-	for _, addr := range amneziaWGClientAddresses(subReq, inbound, client) {
-		ip := stripCIDR(addr)
-		if ip == "" {
-			continue
-		}
-		if strings.Contains(ip, ":") {
-			proxy["ipv6"] = ip
-		} else {
-			proxy["ip"] = ip
-		}
-	}
-
-	// Always emitted: mihomo's own 1408 default sits above the interface
-	// amneziawgnet actually runs once s4 passes 12, so the tunnel fragments.
-	proxy["mtu"] = amneziawg.EffectiveMTU(server.MTU, server.S4)
-
-	var dns []string
-	if server.PrimaryDNS != "" {
-		dns = append(dns, server.PrimaryDNS)
-	}
-	if server.SecondaryDNS != "" {
-		dns = append(dns, server.SecondaryDNS)
-	}
-	if len(dns) > 0 {
-		proxy["dns"] = dns
-		// mihomo ignores dns without this flag, but aborts the whole config on
-		// a value its dns.ParseNameServer rejects, so only bare IPs opt in.
-		if allBareIPs(dns) {
-			proxy["remote-dns-resolve"] = true
-		}
-	}
-
-	awg := map[string]any{}
-	if server.Jc != 0 {
-		awg["jc"] = server.Jc
-	}
-	if server.Jmin != 0 {
-		awg["jmin"] = server.Jmin
-	}
-	if server.Jmax != 0 {
-		awg["jmax"] = server.Jmax
-	}
-	if server.S1 != 0 {
-		awg["s1"] = server.S1
-	}
-	if server.S2 != 0 {
-		awg["s2"] = server.S2
-	}
-	if server.S3 != 0 {
-		awg["s3"] = server.S3
-	}
-	if server.S4 != 0 {
-		awg["s4"] = server.S4
-	}
-	if server.H1 != "" {
-		awg["h1"] = server.H1
-	}
-	if server.H2 != "" {
-		awg["h2"] = server.H2
-	}
-	if server.H3 != "" {
-		awg["h3"] = server.H3
-	}
-	if server.H4 != "" {
-		awg["h4"] = server.H4
-	}
-	for i, v := range []string{server.I1, server.I2, server.I3, server.I4, server.I5} {
-		if v != "" {
-			awg[fmt.Sprintf("i%d", i+1)] = v
-		}
-	}
-
-	needsV3 := false
-	if server.HeaderProtectionKey != "" {
-		awg["header-protection-key"] = server.HeaderProtectionKey
-		needsV3 = true
-	}
-	if server.ContentPaddingAddition != "" {
-		awg["content-padding-addition"] = server.ContentPaddingAddition
-		needsV3 = true
-	}
-	if server.RekeyAfterTime != "" {
-		awg["rekey-after-time"] = server.RekeyAfterTime
-		needsV3 = true
-	}
-	if server.RekeyTimeout != "" {
-		awg["rekey-timeout"] = server.RekeyTimeout
-		needsV3 = true
-	}
-	if server.RejectAfterTime != "" {
-		awg["reject-after-time"] = server.RejectAfterTime
-		needsV3 = true
-	}
-	if server.KeepaliveTimeout != "" {
-		awg["keepalive-timeout"] = server.KeepaliveTimeout
-		needsV3 = true
-	}
-	if server.MaxHandshakeAttempts != "" {
-		awg["max-handshake-attempts"] = server.MaxHandshakeAttempts
-		needsV3 = true
-	}
-	if server.RandomTrailers {
-		awg["random-trailers"] = true
-		needsV3 = true
-	}
-	if server.DisableCookies {
-		awg["disable-cookies"] = true
-		needsV3 = true
-	}
-	if needsV3 {
-		awg["version"] = 3
-	}
-
-	if len(awg) > 0 {
-		proxy["amnezia-wg-option"] = awg
-	}
-
-	return proxy
 }
 
 // buildXhttpClashOpts converts xhttpSettings from 3x-ui's camelCase JSON
@@ -1296,10 +1020,6 @@ func (s *SubClashService) applySecurity(proxy map[string]any, security string, s
 		if tlsSettings != nil {
 			if serverName, ok := tlsSettings["serverName"].(string); ok && serverName != "" {
 				proxy["servername"] = serverName
-				switch proxy["type"] {
-				case "trojan":
-					proxy["sni"] = serverName
-				}
 			}
 			if fingerprint, ok := tlsSettings["fingerprint"].(string); ok && fingerprint != "" {
 				proxy["client-fingerprint"] = fingerprint

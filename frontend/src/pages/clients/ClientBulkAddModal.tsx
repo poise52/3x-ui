@@ -30,17 +30,7 @@ import { ClientBulkAddFormSchema, type ClientBulkAddFormValues } from '@/schemas
 
 const FLOW_OPTIONS = Object.values(TLS_FLOW_CONTROL);
 
-const MULTI_CLIENT_PROTOCOLS = new Set([
-  'shadowsocks',
-  'vless',
-  'vmess',
-  'trojan',
-  'hysteria',
-  'wireguard',
-  'amneziawg',
-  'tuic',
-  'masque',
-]);
+const MULTI_CLIENT_PROTOCOLS = new Set(['vless', 'hysteria', 'wireguard', 'tuic', 'masque']);
 
 const EMPTY: ClientBulkAddFormValues = {
   emailMethod: 0,
@@ -123,15 +113,6 @@ export default function ClientBulkAddModal({
     [inboundIds, flowCapableIds],
   );
 
-  const ss2022Method = useMemo(() => {
-    for (const id of inboundIds || []) {
-      const ib = (inbounds || []).find((row) => row.id === id);
-      const method = ib?.ssMethod;
-      if (method && method.substring(0, 4) === '2022') return method;
-    }
-    return '';
-  }, [inboundIds, inbounds]);
-
   useEffect(() => {
     if (!showFlow && flow) {
       methods.setValue('flow', '');
@@ -199,9 +180,7 @@ export default function ClientBulkAddModal({
           email,
           subId: subIdPrefix ? '' : current.subId || RandomUtil.randomLowerAndNum(16),
           id: RandomUtil.randomUUID(),
-          password: ss2022Method
-            ? RandomUtil.randomShadowsocksPassword(ss2022Method)
-            : RandomUtil.randomLowerAndNum(16),
+          password: RandomUtil.randomLowerAndNum(16),
           auth: RandomUtil.randomLowerAndNum(16),
           flow: showFlow ? current.flow || '' : '',
           totalGB: Math.round((current.totalGB || 0) * SizeFormatter.ONE_GB),

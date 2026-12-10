@@ -16,20 +16,18 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/amneziawg"
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/inboundmove"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/mtproto"
-	"github.com/mhsanaei/3x-ui/v3/internal/tuic"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/maskcompat"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/wirecodec"
-	wgutil "github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/inboundmove"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/tuic"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/util/maskcompat"
+	"github.com/poise52/3x-ui/v3/internal/util/netsafe"
+	"github.com/poise52/3x-ui/v3/internal/util/wirecodec"
+	wgutil "github.com/poise52/3x-ui/v3/internal/util/wireguard"
+	"github.com/poise52/3x-ui/v3/internal/web/runtime"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -96,11 +94,6 @@ func normalizeInboundShareAddress(inbound *model.Inbound) {
 	if inbound == nil {
 		return
 	}
-	if inbound.Protocol == model.MTProto {
-		inbound.ShareAddrStrategy = "listen"
-		inbound.ShareAddr = ""
-		return
-	}
 	inbound.ShareAddrStrategy = normalizeInboundShareAddrStrategy(inbound.ShareAddrStrategy)
 	if addr, err := normalizeInboundShareHost(inbound.ShareAddr); err == nil {
 		inbound.ShareAddr = addr
@@ -111,11 +104,6 @@ func normalizeInboundShareAddress(inbound *model.Inbound) {
 
 func normalizeInboundShareAddressStrict(inbound *model.Inbound) error {
 	if inbound == nil {
-		return nil
-	}
-	if inbound.Protocol == model.MTProto {
-		inbound.ShareAddrStrategy = "listen"
-		inbound.ShareAddr = ""
 		return nil
 	}
 	inbound.ShareAddrStrategy = normalizeInboundShareAddrStrategy(inbound.ShareAddrStrategy)
@@ -160,17 +148,6 @@ func normalizeInboundShareHost(raw string) (string, error) {
 		return "", err
 	}
 	return host, nil
-}
-
-func legacyMtprotoShareAddr(inbound *model.Inbound) string {
-	if inbound == nil || inbound.Protocol != model.MTProto || strings.TrimSpace(inbound.ShareAddrStrategy) != "custom" {
-		return ""
-	}
-	addr, err := normalizeInboundShareHost(inbound.ShareAddr)
-	if err != nil {
-		return ""
-	}
-	return addr
 }
 
 func normalizeInboundShareAddressColumns(tx *gorm.DB) error {
@@ -409,17 +386,11 @@ type InboundOption struct {
 	Network        string `json:"network,omitempty"`
 	Security       string `json:"security,omitempty"`
 	TlsFlowCapable bool   `json:"tlsFlowCapable" example:"true"`
-	SsMethod       string `json:"ssMethod"`
 	WgPublicKey    string `json:"wgPublicKey,omitempty"`
 	WgMtu          int    `json:"wgMtu,omitempty"`
 	WgDns          string `json:"wgDns,omitempty"`
 	// WgClientAllowedIPs is the exported .conf's [Peer] AllowedIPs (#7343).
 	WgClientAllowedIPs string `json:"wgClientAllowedIPs,omitempty"`
-	MtprotoDomain      string `json:"mtprotoDomain,omitempty"`
-	// AwgServer carries the full AmneziaWG server block (keys, subnet,
-	// obfuscation params) so the clients page can render a downloadable
-	// per-client .conf without a second round trip.
-	AwgServer  *amneziawg.ServerSettings `json:"awgServer,omitempty"`
 	TuicServer *tuic.TuicServerSettings  `json:"tuicServer,omitempty"`
 	// Hosting node; nil for this panel's own inbounds. Lets the clients
 	// page map a node filter onto inbound IDs (#4997).
@@ -492,13 +463,10 @@ func (s *InboundService) GetInboundOptions(userId int) ([]InboundOption, error) 
 			Network:            netHint,
 			Security:           secHint,
 			TlsFlowCapable:     !r.DisableFlow && inboundCanEnableTlsFlow(r.Protocol, r.StreamSettings, r.Settings),
-			SsMethod:           inboundShadowsocksMethod(r.Protocol, r.Settings),
 			WgPublicKey:        wg.PublicKey,
 			WgMtu:              wg.MTU,
 			WgDns:              wg.DNS,
 			WgClientAllowedIPs: wg.ClientAllowedIPs,
-			MtprotoDomain:      inboundMtprotoDomain(r.Protocol, r.Settings),
-			AwgServer:          inboundAmneziaWGServer(r.Protocol, r.Settings),
 			TuicServer:         inboundTuicServer(r.Protocol, r.Settings),
 			NodeId:             r.NodeId,
 			NodeAddress:        r.NodeAddress,
@@ -512,7 +480,7 @@ func (s *InboundService) GetInboundOptions(userId int) ([]InboundOption, error) 
 
 func inboundStreamHints(protocol string, streamSettings string, settings string) (string, string) {
 	p := strings.ToLower(protocol)
-	if p == "wireguard" || p == "amneziawg" || p == "hysteria" {
+	if p == "wireguard" || p == "hysteria" {
 		return "udp", ""
 	}
 	var netHint, secHint string
@@ -582,26 +550,6 @@ func inboundWireguardHints(protocol string, settings string) wireguardHints {
 	return wireguardHints{PublicKey: publicKey, MTU: parsed.MTU, DNS: parsed.DNS, ClientAllowedIPs: parsed.ClientAllowedIPs}
 }
 
-// inboundAmneziaWGServer returns the AmneziaWG server block for the clients
-// page's config-download builder, or nil when the inbound isn't AmneziaWG or
-// its settings don't parse. PrivateKey is redacted: GetInboundOptions is a
-// shared, admin-wide list used to fill dropdowns, not a place a live tunnel
-// secret needs to travel — the frontend's own AwgServerOptionSchema never
-// reads it, so nothing is lost by not sending it, and it shouldn't widen the
-// blast radius of a log capture, proxy cache, or browser devtools screenshot.
-func inboundAmneziaWGServer(protocol string, settings string) *amneziawg.ServerSettings {
-	if protocol != string(model.AmneziaWG) || strings.TrimSpace(settings) == "" {
-		return nil
-	}
-	var parsed amneziawg.InboundSettings
-	if err := json.Unmarshal([]byte(settings), &parsed); err != nil || parsed.Server == nil {
-		return nil
-	}
-	redacted := *parsed.Server
-	redacted.PrivateKey = ""
-	return &redacted
-}
-
 func inboundTuicServer(protocol string, settings string) *tuic.TuicServerSettings {
 	if protocol != string(model.TUIC) || strings.TrimSpace(settings) == "" {
 		return nil
@@ -622,22 +570,6 @@ func inboundTuicServer(protocol string, settings string) *tuic.TuicServerSetting
 		MaxUdpRelayPacketSize: inst.MaxUdpRelayPacketSize,
 		SNI:                   inst.SNI,
 	}
-}
-
-// inboundMtprotoDomain returns the inbound-level FakeTLS default domain, used by
-// the clients UI to seed a new mtproto client's secret with the right fronting
-// hostname.
-func inboundMtprotoDomain(protocol string, settings string) string {
-	if protocol != string(model.MTProto) || strings.TrimSpace(settings) == "" {
-		return ""
-	}
-	var parsed struct {
-		FakeTLSDomain string `json:"fakeTlsDomain"`
-	}
-	if err := json.Unmarshal([]byte(settings), &parsed); err != nil {
-		return ""
-	}
-	return strings.TrimSpace(parsed.FakeTLSDomain)
 }
 
 // GetAllInbounds retrieves all inbounds with client stats.
@@ -742,14 +674,11 @@ func (s *InboundService) emailSubIDsForClients(clients []model.Client) (map[stri
 // generation, port-conflict detection, flow eligibility) keys on.
 func (s *InboundService) normalizeStreamSettings(inbound *model.Inbound) {
 	protocolsWithStream := map[model.Protocol]bool{
-		model.VMESS:       true,
-		model.VLESS:       true,
-		model.Trojan:      true,
-		model.Shadowsocks: true,
-		model.Hysteria:    true,
-		model.WireGuard:   true,
-		model.Tunnel:      true,
-		model.MASQUE:      true,
+		model.VLESS:     true,
+		model.Hysteria:  true,
+		model.WireGuard: true,
+		model.Tunnel:    true,
+		model.MASQUE:    true,
 	}
 
 	if !protocolsWithStream[inbound.Protocol] {
@@ -1194,143 +1123,6 @@ func validateFinalMaskJSONSalamander(finalmask string) error {
 	return maskcompat.CheckSalamanderPasswords(fm)
 }
 
-// normalizeMtprotoSecret rebuilds every mtproto client's FakeTLS secret so it is
-// always valid before the row is persisted, and drops the vestigial inbound-level
-// secret and adTag: MTProto is multi-client, so mtg and every share link read
-// only the per-client values. Leaving an inbound-level secret behind is what
-// produced stale links that failed with "incorrect client random".
-func (s *InboundService) normalizeMtprotoSecret(inbound *model.Inbound) {
-	if inbound.Protocol != model.MTProto {
-		return
-	}
-	if stripped, ok := model.StripMtprotoInboundSecret(inbound.Settings); ok {
-		inbound.Settings = stripped
-	}
-	if stripped, ok := model.StripMtprotoInboundAdTag(inbound.Settings); ok {
-		inbound.Settings = stripped
-	}
-	if healed, ok := model.HealMtprotoClientSecrets(inbound.Settings); ok {
-		inbound.Settings = healed
-	}
-}
-
-// mtprotoRoutesThroughXray reports whether an mtproto inbound is configured to
-// egress through the core's router (the loopback SOCKS bridge in §xray.go).
-func mtprotoRoutesThroughXray(inbound *model.Inbound) bool {
-	if inbound == nil || inbound.Protocol != model.MTProto {
-		return false
-	}
-	var parsed struct {
-		RouteThroughXray bool `json:"routeThroughXray"`
-	}
-	if err := json.Unmarshal([]byte(inbound.Settings), &parsed); err != nil {
-		return false
-	}
-	return parsed.RouteThroughXray
-}
-
-func settingsRouteXrayPort(parsed map[string]any) int {
-	switch v := parsed["routeXrayPort"].(type) {
-	case float64:
-		return int(v)
-	case int:
-		return v
-	case json.Number:
-		if n, err := v.Int64(); err == nil {
-			return int(n)
-		}
-	}
-	return 0
-}
-
-func parseRouteXrayPort(settings string) int {
-	if settings == "" {
-		return 0
-	}
-	var parsed map[string]any
-	if err := json.Unmarshal([]byte(settings), &parsed); err != nil {
-		return 0
-	}
-	return settingsRouteXrayPort(parsed)
-}
-
-// normalizeMtprotoXrayPort guarantees a routed mtproto inbound carries a stable
-// loopback egress port in its settings, so the generated Xray SOCKS bridge and
-// the mtg sidecar agree on where mtg dials out. The port is backend-owned: it is
-// allocated once when routing is first enabled and preserved across edits
-// (carried over from oldSettings, which wins over any value the client echoed
-// back). When routing is off it — together with the now-inert outbound
-// selection — is stripped so a disabled bridge leaves nothing stale behind.
-//
-// It returns an error when an egress port cannot be allocated or persisted, so
-// the caller refuses the save rather than storing a routed-but-portless inbound,
-// which would otherwise route no traffic and have its mtg metrics skipped (see
-// mtproto_job) — silently losing its accounting.
-func (s *InboundService) normalizeMtprotoXrayPort(inbound *model.Inbound, oldSettings string) error {
-	if inbound.Protocol != model.MTProto {
-		return nil
-	}
-	var parsed map[string]any
-	if err := json.Unmarshal([]byte(inbound.Settings), &parsed); err != nil || parsed == nil {
-		return nil
-	}
-	routed, _ := parsed["routeThroughXray"].(bool)
-	if !routed {
-		_, hadPort := parsed["routeXrayPort"]
-		_, hadTag := parsed["outboundTag"]
-		if !hadPort && !hadTag {
-			return nil
-		}
-		delete(parsed, "routeXrayPort")
-		delete(parsed, "outboundTag")
-		if bs, err := json.MarshalIndent(parsed, "", "  "); err == nil {
-			inbound.Settings = string(bs)
-		} else {
-			logger.Warning("mtproto: failed to marshal settings after disabling routing:", err)
-		}
-		return nil
-	}
-
-	// Prefer the already-stored port (carried across edits), then any value the
-	// client sent, then allocate a fresh one.
-	port := parseRouteXrayPort(oldSettings)
-	if inbound.NodeID != nil {
-		// The port is free or taken on the node's host, not here: the node's own
-		// panel allocates it, and node sync brings its choice back as oldSettings.
-		if port <= 0 {
-			delete(parsed, "routeXrayPort")
-		} else {
-			parsed["routeXrayPort"] = port
-		}
-		bs, err := json.MarshalIndent(parsed, "", "  ")
-		if err != nil {
-			return common.NewError("mtproto: could not persist the Xray egress port:", err)
-		}
-		inbound.Settings = string(bs)
-		return nil
-	}
-	if port <= 0 {
-		port = settingsRouteXrayPort(parsed)
-	}
-	if port <= 0 {
-		allocated, err := mtproto.FreeLocalPort()
-		if err != nil {
-			return common.NewError("mtproto: could not allocate an Xray egress port:", err)
-		}
-		port = allocated
-	}
-	if settingsRouteXrayPort(parsed) == port {
-		return nil
-	}
-	parsed["routeXrayPort"] = port
-	bs, err := json.MarshalIndent(parsed, "", "  ")
-	if err != nil {
-		return common.NewError("mtproto: could not persist the Xray egress port:", err)
-	}
-	inbound.Settings = string(bs)
-	return nil
-}
-
 // AddInbound creates a new inbound configuration.
 // It validates port uniqueness, client email uniqueness, and required fields,
 // then saves the inbound to the database and optionally adds it to the running Xray instance.
@@ -1344,7 +1136,6 @@ func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, boo
 	if err := normalizeTuicSettings(inbound); err != nil {
 		return inbound, false, wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
 	}
-	legacyShareAddr := legacyMtprotoShareAddr(inbound)
 	inbound.TrafficResetDay = normalizeTrafficResetDay(inbound.TrafficResetDay)
 	// Normalize streamSettings based on protocol
 	s.normalizeStreamSettings(inbound)
@@ -1377,20 +1168,7 @@ func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, boo
 	if err := validateXDriveInbound(string(inbound.Protocol), inbound.Settings, inbound.StreamSettings); err != nil {
 		return inbound, false, err
 	}
-	if err := validateShadowsocks2022Inbound(inbound.Protocol, inbound.Settings); err != nil {
-		return inbound, false, err
-	}
-	if err := validateTunWfpBlockLeak(string(inbound.Protocol), inbound.Settings); err != nil {
-		return inbound, false, err
-	}
 	if err := validateClientConfigAllowedIPs(inbound.Protocol, inbound.Settings); err != nil {
-		return inbound, false, err
-	}
-	s.normalizeMtprotoSecret(inbound)
-	if err := s.normalizeMtprotoXrayPort(inbound, ""); err != nil {
-		return inbound, false, err
-	}
-	if err := s.normalizeAmneziaWGSettings(inbound, nil); err != nil {
 		return inbound, false, err
 	}
 	if inbound.NodeID != nil {
@@ -1475,18 +1253,12 @@ func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, boo
 		}
 	}
 
-	// Defensively fix any Shadowsocks-2022 client PSK whose length doesn't match
-	// the inbound method (e.g. an API caller supplied a wrong-size key).
-	if normalized, changed := normalizeShadowsocksClientKeys(inbound.Settings); changed {
-		inbound.Settings = normalized
-	}
-
 	// Secure client ID
 	for _, client := range clients {
 		if err := validateClientProtocolCredentials(inbound.Protocol, client); err != nil {
 			return inbound, false, err
 		}
-		if inbound.Protocol == model.WireGuard || inbound.Protocol == model.AmneziaWG {
+		if inbound.Protocol == model.WireGuard {
 			if _, err := normalizeWireguardAllowedIPs(client.AllowedIPs); err != nil {
 				return inbound, false, err
 			}
@@ -1510,31 +1282,6 @@ func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, boo
 		markDirty := false
 		if err := tx.Omit("ClientStats").Save(inbound).Error; err != nil {
 			return err
-		}
-		// Embedded AmneziaWG owns a relay port derived from its local row id.
-		if inbound.NodeID == nil && inbound.Protocol == model.AmneziaWG && !amneziawgKernelMode(inbound) {
-			if self := amneziawgnetSocksSelfConflict(inbound, inbound.Id); self != "" {
-				return common.NewError(self)
-			}
-			conflict, cErr := checkAmneziawgnetSocksRelayCollision(tx, inbound.Id)
-			if cErr != nil {
-				return cErr
-			}
-			if conflict != nil {
-				return common.NewError(conflict.String())
-			}
-			conflict, cErr = checkAmneziawgnetSocksReverseConflict(tx, inbound.Id)
-			if cErr != nil {
-				return cErr
-			}
-			if conflict != nil {
-				return common.NewError(conflict.String())
-			}
-			// The clients' forward specs were validated while this row had no id,
-			// so the ports it now derives were never in the guard's context.
-			if aErr := s.checkAmneziaWGForwardedPorts(tx, inbound.Settings); aErr != nil {
-				return aErr
-			}
 		}
 		if inbound.NodeID == nil && inbound.Protocol == model.TUIC {
 			if self := tuicSocksSelfConflict(inbound, inbound.Id); self != "" {
@@ -1589,9 +1336,6 @@ func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, boo
 		if _, err := database.CreateHostsFromExternalProxy(tx, inbound.Id, inbound.StreamSettings); err != nil {
 			return err
 		}
-		if err := database.CreateHostFromMtprotoCustomShareAddr(tx, inbound.Id, legacyShareAddr); err != nil {
-			return err
-		}
 		if inbound.NodeID != nil {
 			nodeID := *inbound.NodeID
 			if err := (&NodeService{}).EnsureInboundTagAllowedTx(tx, nodeID, inbound.Tag); err != nil {
@@ -1611,7 +1355,7 @@ func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, boo
 					payload, bErr := s.buildInboundForLocalRuntime(tx, inbound)
 					if bErr != nil {
 						logger.Debug("Unable to prepare runtime inbound config:", bErr)
-						if inbound.Protocol != model.MTProto && inbound.Protocol != model.TUIC {
+						if inbound.Protocol != model.TUIC {
 							needRestart = true
 						}
 					} else {
@@ -1620,7 +1364,7 @@ func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, boo
 								logger.Debug("New inbound added on", rt.Name(), ":", inbound.Tag)
 							} else {
 								logger.Debug("Unable to add inbound on", rt.Name(), ":", err1)
-								if inbound.Protocol != model.MTProto && inbound.Protocol != model.TUIC {
+								if inbound.Protocol != model.TUIC {
 									needRestart = true
 								}
 							}
@@ -1639,13 +1383,6 @@ func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, boo
 	}
 	if postCommitApply != nil {
 		postCommitApply()
-	}
-
-	// A routed mtproto inbound is not an Xray inbound itself, so the runtime
-	// push above only (re)starts the mtg sidecar. The egress SOCKS bridge lives
-	// in the generated config, so force a regen to wire it in.
-	if mtprotoRoutesThroughXray(inbound) {
-		needRestart = true
 	}
 
 	return inbound, needRestart, err
@@ -1758,10 +1495,6 @@ func (s *InboundService) delInbound(id int) (bool, func(), error) {
 				return needRestart, nodePush, err
 			}
 		}
-	}
-	// Drop the egress SOCKS bridge a routed mtproto inbound left in the config.
-	if mtprotoRoutesThroughXray(&ib) {
-		needRestart = true
 	}
 	return needRestart, nodePush, nil
 }
@@ -2031,10 +1764,6 @@ func (s *InboundService) SetInboundEnable(id int, enable bool) (bool, error) {
 		return false, nil
 	}
 
-	if mtprotoRoutesThroughXray(inbound) {
-		needRestart = true
-	}
-
 	if !push {
 		return true, nil
 	}
@@ -2074,7 +1803,7 @@ func validateUpdatedInboundClients(protocol model.Protocol, clients, existing []
 			if err := validateClientProtocolCredentials(protocol, client); err != nil {
 				return err
 			}
-		case model.WireGuard, model.AmneziaWG:
+		case model.WireGuard:
 			if _, err := normalizeWireguardAllowedIPs(client.AllowedIPs); err != nil {
 				return err
 			}
@@ -2085,7 +1814,6 @@ func validateUpdatedInboundClients(protocol model.Protocol, clients, existing []
 
 func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, bool, error) {
 	defer InvalidateSubData()
-	legacyShareAddr := legacyMtprotoShareAddr(inbound)
 	inbound.TrafficResetDay = normalizeTrafficResetDay(inbound.TrafficResetDay)
 	// Normalize streamSettings based on protocol
 	s.normalizeStreamSettings(inbound)
@@ -2104,16 +1832,9 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	if err := validateXDriveInbound(string(inbound.Protocol), inbound.Settings, inbound.StreamSettings); err != nil {
 		return inbound, false, err
 	}
-	if err := validateShadowsocks2022Inbound(inbound.Protocol, inbound.Settings); err != nil {
-		return inbound, false, err
-	}
-	if err := validateTunWfpBlockLeak(string(inbound.Protocol), inbound.Settings); err != nil {
-		return inbound, false, err
-	}
 	if err := validateClientConfigAllowedIPs(inbound.Protocol, inbound.Settings); err != nil {
 		return inbound, false, err
 	}
-	s.normalizeMtprotoSecret(inbound)
 
 	oldInbound, err := s.GetInbound(inbound.Id)
 	if err != nil {
@@ -2134,9 +1855,6 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	}
 	if err := normalizeTuicSettings(inbound); err != nil {
 		return inbound, false, wirecodec.WithInboundConfigRejection(err, wirecodec.InboundValidationFailed)
-	}
-	if err := s.normalizeAmneziaWGSettings(inbound, oldInbound); err != nil {
-		return inbound, false, err
 	}
 	inbound.SubSortIndex = normalizeSubSortIndex(inbound.SubSortIndex)
 
@@ -2166,10 +1884,6 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	// overwritten with the new values further down, then ensure a routed
 	// inbound keeps a stable egress port (reusing the one already stored).
 	oldProtocol := oldInbound.Protocol
-	oldRoutedMtproto := mtprotoRoutesThroughXray(oldInbound)
-	if err := s.normalizeMtprotoXrayPort(inbound, oldInbound.Settings); err != nil {
-		return inbound, false, err
-	}
 
 	tag := oldInbound.Tag
 	oldBits := inboundTransports(oldInbound.Protocol, oldInbound.StreamSettings, oldInbound.Settings)
@@ -2251,14 +1965,6 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 			storedList, _ := storedFields["clients"].([]any)
 			changed := stampClientTimestamps(clients, storedList, time.Now().Unix()*1000)
 
-			// A Shadowsocks-2022 method change resizes the key, but existing client PSKs
-			// keep their old length and would be rejected by xray.
-			method, _ := fields["method"].(string)
-			if regenerateMismatchedShadowsocksKeys(method, clients) {
-				changed = true
-				logger.Warning("Shadowsocks inbound", inbound.Id, "method change resized keys; regenerated mismatched client PSK(s)")
-			}
-
 			// Re-gate Vision now that the new stream/encryption is known. inbound.Settings
 			// still names the saved top-level keys: the steps above edit clients only.
 			if !inbound.DisableFlow {
@@ -2308,9 +2014,6 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 			}
 			oldInbound.ShareAddrStrategy = inbound.ShareAddrStrategy
 			oldInbound.ShareAddr = inbound.ShareAddr
-			if err := database.CreateHostFromMtprotoCustomShareAddr(tx, inbound.Id, legacyShareAddr); err != nil {
-				return err
-			}
 		}
 		if oldTagWasAuto && inbound.Tag == tag {
 			inbound.Tag = ""
@@ -2432,12 +2135,6 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 				return err
 			}
 		}
-		// (Re)generate the Xray config whenever routing was or is now enabled, so
-		// the egress SOCKS bridge is added, moved, or dropped to match the new
-		// settings.
-		if mtprotoRoutesThroughXray(inbound) || oldRoutedMtproto {
-			needRestart = true
-		}
 		return nil
 	})
 	if txErr != nil {
@@ -2464,7 +2161,7 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 // servedOutsideXray: these protocols run under their own manager, whose update
 // reconfigures in place where a Del+Add would drop every live session.
 func servedOutsideXray(protocol model.Protocol) bool {
-	return protocol == model.MTProto || protocol == model.TUIC || protocol == model.AmneziaWG
+	return protocol == model.TUIC
 }
 
 // applyInboundUserOps handles client-only changes in place, or returns false
@@ -2622,10 +2319,7 @@ func (s *InboundService) stripDisabledClients(tx *gorm.DB, inbound *model.Inboun
 		finalClients = append(finalClients, c)
 	}
 	settings["clients"] = finalClients
-	switch inbound.Protocol {
-	case model.Shadowsocks:
-		xray.LockShadowsocks2022(settings)
-	case model.VLESS:
+	if inbound.Protocol == model.VLESS {
 		// The core config never carries it. Dropped while decoded, the config
 		// generator need not decode and re-encode every client to drop it itself.
 		delete(settings, "encryption")

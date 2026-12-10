@@ -11,10 +11,10 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/inboundmove"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/inboundmove"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 )
 
 type MoveStagePayload struct {
@@ -61,8 +61,7 @@ func ReserveInboundMoveParticipant(ctx context.Context, p inboundmove.Participan
 
 func moveSupportsProtocol(protocol model.Protocol) bool {
 	switch protocol {
-	case model.VLESS, model.VMESS, model.Trojan, model.Shadowsocks, model.HTTP, model.Mixed,
-		model.Tunnel, model.WireGuard, model.Hysteria, model.MASQUE, "tun":
+	case model.VLESS, model.Mixed, model.Tunnel, model.WireGuard, model.Hysteria, model.TUIC, model.MASQUE:
 		return true
 	default:
 		return false

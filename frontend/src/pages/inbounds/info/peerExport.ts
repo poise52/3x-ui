@@ -77,7 +77,7 @@ export async function buildInboundPeerArchive(
           : [];
     if (
       inbound.id !== id ||
-      (!inbound.isWireguard && !inbound.isAmneziawg) ||
+      !inbound.isWireguard ||
       !peers.length ||
       peers.length > INBOUND_PEER_PAGE_SIZE ||
       (protocol !== undefined && protocol !== inbound.protocol) ||

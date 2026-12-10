@@ -93,7 +93,7 @@ var clientToolCases = []toolCase{
 	},
 	{
 		name: "adjust_clients", tool: "adjust_clients", args: map[string]any{"emails": []any{"a"}, "add_days": 30, "add_bytes": 1073741824, "limit_hwid": 0},
-		wantMethod: "POST", wantPath: "/panel/api/clients/bulkAdjust", wantBody: `{"emails":["a"],"addDays":30,"addBytes":1073741824,"flow":"","limitHwid":0,"adTag":""}`,
+		wantMethod: "POST", wantPath: "/panel/api/clients/bulkAdjust", wantBody: `{"emails":["a"],"addDays":30,"addBytes":1073741824,"flow":"","limitHwid":0}`,
 	},
 	{
 		name: "get_client_links by email", tool: "get_client_links", args: map[string]any{"email": "alice"},

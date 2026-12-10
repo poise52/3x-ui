@@ -276,23 +276,6 @@ export class RandomUtil {
     });
   }
 
-  static randomShadowsocksPassword(method: string = '2022-blake3-aes-256-gcm'): string {
-    const length = method === '2022-blake3-aes-128-gcm' ? 16 : 32;
-    const array = new Uint8Array(length);
-    window.crypto.getRandomValues(array);
-    return Base64.alternativeEncode(String.fromCharCode(...array));
-  }
-
-  static isShadowsocks2022Password(password: string, method: string): boolean {
-    if (!method || method.substring(0, 4) !== '2022') return true;
-    const expected = method === '2022-blake3-aes-128-gcm' ? 16 : 32;
-    try {
-      return window.atob(password).length === expected;
-    } catch {
-      return false;
-    }
-  }
-
   static randomBase64(length: number = 16): string {
     const array = new Uint8Array(length);
     window.crypto.getRandomValues(array);
@@ -930,20 +913,8 @@ const languageCookieNames: Record<LanguageScope, string> = {
 
 export class LanguageManager {
   static readonly supportedLanguages: readonly SupportedLanguage[] = [
-    { name: 'العربية', value: 'ar-EG', icon: '🇪🇬' },
     { name: 'English', value: 'en-US', icon: '🇺🇸' },
-    { name: 'فارسی', value: 'fa-IR', icon: '🇮🇷' },
-    { name: '简体中文', value: 'zh-CN', icon: '🇨🇳' },
-    { name: '繁體中文', value: 'zh-TW', icon: '🇹🇼' },
-    { name: '日本語', value: 'ja-JP', icon: '🇯🇵' },
     { name: 'Русский', value: 'ru-RU', icon: '🇷🇺' },
-    { name: 'Tiếng Việt', value: 'vi-VN', icon: '🇻🇳' },
-    { name: 'Español', value: 'es-ES', icon: '🇪🇸' },
-    { name: 'Indonesian', value: 'id-ID', icon: '🇮🇩' },
-    { name: 'Український', value: 'uk-UA', icon: '🇺🇦' },
-    { name: 'Türkçe', value: 'tr-TR', icon: '🇹🇷' },
-    { name: 'Português', value: 'pt-BR', icon: '🇧🇷' },
-    { name: 'Slovenčina', value: 'sk-SK', icon: '🇸🇰' },
   ];
 
   static getLanguage(scope: LanguageScope = 'panel'): string {

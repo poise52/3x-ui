@@ -86,11 +86,11 @@ func TestBindJSONAndValidateInto_ValidJSONBindsOntoDestination(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/submit",
-		strings.NewReader(`{"port":8443,"protocol":"trojan","tag":"inbound-8443"}`))
+		strings.NewReader(`{"port":8443,"protocol":"vless","tag":"inbound-8443"}`))
 	req.Header.Set("Content-Type", "application/json")
 	r.ServeHTTP(rec, req)
 
-	if dst.Port != 8443 || dst.Protocol != "trojan" {
+	if dst.Port != 8443 || dst.Protocol != "vless" {
 		t.Fatalf("expected JSON to bind onto destination; got %+v", dst)
 	}
 	if dst.Tag != "inbound-8443" {

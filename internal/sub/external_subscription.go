@@ -12,12 +12,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/netsafe"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/logger"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/util/netsafe"
+	"github.com/poise52/3x-ui/v3/internal/web/service"
 )
 
 // External subscription fetching: a remote URL whose body is a share-link
@@ -249,8 +249,8 @@ func (e *subError) Error() string { return e.msg }
 // serverShareLinkSchemes are the server links a raw subscription carries on: what the link
 // parser reads, what the panel itself writes, and common third-party server schemes.
 var serverShareLinkSchemes = []string{
-	"vmess", "vless", "trojan", "ss", "ssr", "hysteria", "hysteria2", "hy2", "tuic", "wireguard", "wg",
-	"vpn", "masque", "socks", "socks5", "anytls", "juicity", "naive+https", "tg",
+	"vless", "hysteria", "hysteria2", "hy2", "tuic", "wireguard", "wg",
+	"masque", "socks", "socks5", "anytls", "juicity", "naive+https", "tg",
 }
 
 // decodeSubscriptionBody handles the common base64-encoded newline list as well as a
@@ -287,7 +287,7 @@ func tryDecodeBase64Body(s string) (string, bool) {
 		}
 		return r
 	}, s)
-	if b, err := base64.StdEncoding.DecodeString(padBase64Sub(clean)); err == nil {
+	if b, err := base64.RawStdEncoding.DecodeString(strings.TrimRight(clean, "=")); err == nil {
 		return string(b), true
 	}
 	if b, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(clean, "=")); err == nil {

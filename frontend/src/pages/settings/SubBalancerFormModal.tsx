@@ -16,17 +16,8 @@ import {
   type SubBalancerStrategy,
 } from '@/schemas/subBalancer';
 
-// The JSON subscription only builds proxy outbounds for these protocols;
-// mtproto has no proxy-outbound case, so it is excluded from balancer members.
-const MULTI_CLIENT_PROTOCOLS = new Set([
-  'shadowsocks',
-  'vless',
-  'vmess',
-  'trojan',
-  'hysteria',
-  'wireguard',
-  'masque',
-]);
+// The JSON subscription only builds proxy outbounds for these protocols.
+const MULTI_CLIENT_PROTOCOLS = new Set(['vless', 'hysteria', 'wireguard', 'masque']);
 
 const STRATEGY_LABEL_KEYS: Record<SubBalancerStrategy, string> = {
   leastLoad: 'pages.settings.subBalancers.strategyLeastLoad',

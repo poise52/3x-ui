@@ -11,11 +11,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/snapshotdiag"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/web/runtime"
+	"github.com/poise52/3x-ui/v3/internal/web/snapshotdiag"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 )
 
 type fencedUsageMembership struct {
@@ -29,7 +29,7 @@ func (m fencedUsageMembership) matches(client model.Client) bool {
 	return m.Email != "" && m.Email == client.Email && m.UUID == client.ID &&
 		len(m.Devices) == 0 && len(client.WireguardDevices) == 0 &&
 		(m.CreatedAt == 0 || client.CreatedAt == 0 || m.CreatedAt == client.CreatedAt) &&
-		m.Password == client.Password && m.Auth == client.Auth && m.Secret == client.Secret &&
+		m.Password == client.Password && m.Auth == client.Auth &&
 		m.PublicKey == client.PublicKey && m.PreSharedKey == client.PreSharedKey && m.SubID == client.SubID
 }
 

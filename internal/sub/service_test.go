@@ -1,7 +1,6 @@
 package sub
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -9,8 +8,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/database/model"
 )
 
 func TestSubscriptionExpiryFromClient(t *testing.T) {
@@ -608,100 +607,6 @@ func TestSetIntField(t *testing.T) {
 	}
 }
 
-func TestBuildVmessLink(t *testing.T) {
-	obj := map[string]any{
-		"v":    "2",
-		"ps":   "remark",
-		"add":  "example.com",
-		"port": 443,
-		"net":  "tcp",
-	}
-	link := buildVmessLink(obj)
-	if !strings.HasPrefix(link, "vmess://") {
-		t.Fatalf("missing vmess:// prefix: %q", link)
-	}
-	payload := strings.TrimPrefix(link, "vmess://")
-	decoded, err := base64.StdEncoding.DecodeString(payload)
-	if err != nil {
-		t.Fatalf("base64 decode failed: %v", err)
-	}
-	var roundTrip map[string]any
-	if err := json.Unmarshal(decoded, &roundTrip); err != nil {
-		t.Fatalf("decoded payload is not JSON: %v\n%s", err, decoded)
-	}
-	if roundTrip["add"] != "example.com" {
-		t.Fatalf("round-trip add = %v, want example.com", roundTrip["add"])
-	}
-	if roundTrip["ps"] != "remark" {
-		t.Fatalf("round-trip ps = %v, want remark", roundTrip["ps"])
-	}
-}
-
-// Xray drops cipherSuites under every uTLS fingerprint and reads an empty one as
-// chrome, so a vmess link with cs and no fingerprint must carry fp=unsafe.
-func TestBuildVmessLink_CipherSuitesPinUnsafeFingerprint(t *testing.T) {
-	cases := []struct {
-		name   string
-		obj    map[string]any
-		wantFp any
-	}{
-		{"cs with empty fp", map[string]any{"cs": "TLS_AES_128_GCM_SHA256", "fp": ""}, "unsafe"},
-		{"cs with no fp key", map[string]any{"cs": "TLS_AES_128_GCM_SHA256"}, "unsafe"},
-		{"cs with explicit fp", map[string]any{"cs": "TLS_AES_128_GCM_SHA256", "fp": "firefox"}, "firefox"},
-		{"no cs", map[string]any{"fp": ""}, ""},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			decoded, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(buildVmessLink(tc.obj), "vmess://"))
-			if err != nil {
-				t.Fatalf("base64 decode failed: %v", err)
-			}
-			var roundTrip map[string]any
-			if err := json.Unmarshal(decoded, &roundTrip); err != nil {
-				t.Fatalf("decoded payload is not JSON: %v", err)
-			}
-			if roundTrip["fp"] != tc.wantFp {
-				t.Fatalf("fp = %#v, want %#v", roundTrip["fp"], tc.wantFp)
-			}
-		})
-	}
-}
-
-func TestCloneVmessShareObj_CopiesEverythingByDefault(t *testing.T) {
-	base := map[string]any{
-		"v":    "2",
-		"sni":  "example.com",
-		"alpn": "h2",
-		"fp":   "chrome",
-		"net":  "tcp",
-	}
-	out := cloneVmessShareObj(base, "tls")
-	for _, key := range []string{"sni", "alpn", "fp", "net", "v"} {
-		if _, ok := out[key]; !ok {
-			t.Fatalf("expected key %q to be preserved when security=tls, got %v", key, out)
-		}
-	}
-}
-
-func TestCloneVmessShareObj_NoneStripsTLSOnlyKeys(t *testing.T) {
-	base := map[string]any{
-		"v":    "2",
-		"sni":  "example.com",
-		"alpn": "h2",
-		"fp":   "chrome",
-		"net":  "tcp",
-	}
-	out := cloneVmessShareObj(base, "none")
-	for _, key := range []string{"sni", "alpn", "fp"} {
-		if _, ok := out[key]; ok {
-			t.Fatalf("security=none should strip %q, got %v", key, out)
-		}
-	}
-	if out["v"] != "2" || out["net"] != "tcp" {
-		t.Fatalf("non-TLS keys should remain, got %v", out)
-	}
-}
-
 func TestApplyExternalProxyTLSParams_UsesProxyDomainAndOverrides(t *testing.T) {
 	params := map[string]string{
 		"security": "tls",
@@ -765,15 +670,6 @@ func TestApplyExternalProxy_ECHPropagates(t *testing.T) {
 		applyExternalProxyTLSParams(ep, params, "tls")
 		if params["ech"] != ech {
 			t.Fatalf("ech param = %q, want %q", params["ech"], ech)
-		}
-	})
-
-	t.Run("vmess obj", func(t *testing.T) {
-		obj := map[string]any{}
-		ep := map[string]any{"dest": "proxy.example.com", "echConfigList": ech}
-		applyExternalProxyTLSObj(ep, obj, "tls")
-		if obj["ech"] != ech {
-			t.Fatalf("ech obj = %v, want %q", obj["ech"], ech)
 		}
 	})
 
@@ -889,20 +785,6 @@ func TestApplyShareTLSParams_SetsCipherSuites(t *testing.T) {
 
 	if params["cs"] != "TLS_AES_128_GCM_SHA256" {
 		t.Fatalf("cs = %q, want TLS_AES_128_GCM_SHA256", params["cs"])
-	}
-}
-
-func TestApplyExternalProxyTLSObj_SetsPinnedPeerCert(t *testing.T) {
-	obj := map[string]any{"tls": "tls"}
-	ep := map[string]any{
-		"dest":                 "proxy.example.com",
-		"pinnedPeerCertSha256": []any{"aa11"},
-	}
-
-	applyExternalProxyTLSObj(ep, obj, "tls")
-
-	if obj["pcs"] != "aa11" {
-		t.Fatalf("pcs = %v, want aa11", obj["pcs"])
 	}
 }
 

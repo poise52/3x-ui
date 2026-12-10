@@ -171,7 +171,6 @@ func run(root, outDir string) error {
 				"RealityWatchEvent",
 				"RealityWatchStatus",
 				"GeodataTokenIssue",
-				"AmneziaWGLogs",
 				"PeerActivity",
 				"HwidSlotStatus",
 				"ClientUsageHistory",
@@ -183,20 +182,11 @@ func run(root, outDir string) error {
 		},
 		{
 			Path:        resolveRel(root, "internal/web/service/panel"),
-			StructAllow: setOf("ApiTokenView", "PanelUpdateStatus", "Sponsor", "SponsorList"),
+			StructAllow: setOf("ApiTokenView", "PanelUpdateStatus"),
 		},
 		{
 			Path:        resolveRel(root, "internal/web/controller"),
 			StructAllow: setOf("TgBotCapabilities", "AttachJobStatus", "DetachJobStatus"),
-		},
-		{
-			Path:        resolveRel(root, "internal/amneziawg"),
-			StructAllow: setOf("ServerSettings"),
-		},
-		{
-			Path:        resolveRel(root, "internal/amneziawgkern"),
-			StructAllow: setOf("Readiness", "Blocker"),
-			AliasAllow:  setOf("BlockerCode"),
 		},
 		{
 			Path:        resolveRel(root, "internal/tuic"),

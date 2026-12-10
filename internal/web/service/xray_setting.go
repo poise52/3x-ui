@@ -13,10 +13,9 @@ import (
 
 	"github.com/robfig/cron/v3"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/amneziawg"
-	"github.com/mhsanaei/3x-ui/v3/internal/database"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
-	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/poise52/3x-ui/v3/internal/database"
+	"github.com/poise52/3x-ui/v3/internal/util/common"
+	"github.com/poise52/3x-ui/v3/internal/xray"
 )
 
 // XraySettingService provides business logic for Xray configuration management.
@@ -98,9 +97,6 @@ func (s *XraySettingService) CheckXrayConfig(XrayTemplateConfig string) error {
 		if err := validateXDriveInbound(inbound.Protocol, string(inbound.Settings), string(inbound.StreamSettings)); err != nil {
 			return common.NewError("xray template inbound \""+inbound.Tag+"\":", err)
 		}
-		if err := validateTunWfpBlockLeak(inbound.Protocol, string(inbound.Settings)); err != nil {
-			return common.NewError("xray template inbound \""+inbound.Tag+"\":", err)
-		}
 	}
 	if len(xrayConfig.OutboundConfigs) > 0 {
 		var outbounds []json.RawMessage
@@ -112,20 +108,6 @@ func (s *XraySettingService) CheckXrayConfig(XrayTemplateConfig string) error {
 			coreVersion = process.GetXrayVersion()
 		}
 		for _, outbound := range outbounds {
-			// Panel pseudo-protocol: validated panel-side because the core's
-			// loader would reject it outright.
-			if amneziawg.IsAmneziaWGOutbound(outbound) {
-				var probe struct {
-					Tag string `json:"tag"`
-				}
-				if err := json.Unmarshal(outbound, &probe); err != nil {
-					return common.NewError("xray template config invalid: amneziawg outbound tag unreadable:", err)
-				}
-				if err := amneziawg.ValidateAmneziaWGOutbound(probe.Tag, outbound); err != nil {
-					return err
-				}
-				continue
-			}
 			var probe struct {
 				Tag            string          `json:"tag"`
 				StreamSettings json.RawMessage `json:"streamSettings"`

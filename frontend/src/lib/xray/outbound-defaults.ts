@@ -7,11 +7,8 @@ import type { HttpOutboundSettings } from '@/schemas/protocols/outbound/http';
 import type { HysteriaOutboundSettings } from '@/schemas/protocols/outbound/hysteria';
 import type { MasqueOutboundSettings } from '@/schemas/protocols/outbound/masque';
 import type { LoopbackOutboundSettings } from '@/schemas/protocols/outbound/loopback';
-import type { ShadowsocksOutboundSettings } from '@/schemas/protocols/outbound/shadowsocks';
 import type { SocksOutboundSettings } from '@/schemas/protocols/outbound/socks';
-import type { TrojanOutboundSettings } from '@/schemas/protocols/outbound/trojan';
 import type { VlessOutboundSettings } from '@/schemas/protocols/outbound/vless';
-import type { VmessOutboundSettings } from '@/schemas/protocols/outbound/vmess';
 import type { WireguardOutboundSettings } from '@/schemas/protocols/outbound/wireguard';
 
 // Plain-object factories mirroring `new Outbound.<X>Settings()` from the
@@ -46,18 +43,6 @@ export function createDefaultDNSOutboundSettings(): DNSOutboundSettings {
   };
 }
 
-export function createDefaultVmessOutboundSettings(): VmessOutboundSettings {
-  return {
-    vnext: [
-      {
-        address: '',
-        port: 443,
-        users: [{ id: '', security: 'auto' }],
-      },
-    ],
-  };
-}
-
 export function createDefaultVlessOutboundSettings(): VlessOutboundSettings {
   return {
     address: '',
@@ -65,30 +50,6 @@ export function createDefaultVlessOutboundSettings(): VlessOutboundSettings {
     id: '',
     flow: '',
     encryption: 'none',
-  };
-}
-
-export function createDefaultTrojanOutboundSettings(): TrojanOutboundSettings {
-  return {
-    servers: [{ address: '', port: 443, password: '' }],
-  };
-}
-
-// Why: legacy constructor leaves method undefined; the form's Select
-// snaps to the first option when the user opens it. We pick the same
-// modern default the inbound shadowsocks factory uses
-// (2022-blake3-aes-128-gcm) so the OutboundFormModal renders a coherent
-// initial state instead of an empty Select.
-export function createDefaultShadowsocksOutboundSettings(): ShadowsocksOutboundSettings {
-  return {
-    servers: [
-      {
-        address: '',
-        port: 443,
-        password: '',
-        method: '2022-blake3-aes-128-gcm',
-      },
-    ],
   };
 }
 
@@ -143,11 +104,8 @@ export type AnyOutboundSettings =
   | HysteriaOutboundSettings
   | MasqueOutboundSettings
   | LoopbackOutboundSettings
-  | ShadowsocksOutboundSettings
   | SocksOutboundSettings
-  | TrojanOutboundSettings
   | VlessOutboundSettings
-  | VmessOutboundSettings
   | WireguardOutboundSettings;
 
 // Protocol-aware dispatch. Mirrors the legacy
@@ -167,14 +125,8 @@ export function createDefaultOutboundSettings(protocol: string): AnyOutboundSett
       return createDefaultBlackholeOutboundSettings();
     case 'dns':
       return createDefaultDNSOutboundSettings();
-    case 'vmess':
-      return createDefaultVmessOutboundSettings();
     case 'vless':
       return createDefaultVlessOutboundSettings();
-    case 'trojan':
-      return createDefaultTrojanOutboundSettings();
-    case 'shadowsocks':
-      return createDefaultShadowsocksOutboundSettings();
     case 'socks':
       return createDefaultSocksOutboundSettings();
     case 'http':

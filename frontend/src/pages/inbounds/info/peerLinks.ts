@@ -3,8 +3,6 @@ import { hostLinksClosed, withHostEndpoints } from '@/lib/hosts/host-link';
 import { inboundFromDb } from '@/lib/xray/inbound-from-db';
 import {
   type GenWireguardFanoutInput,
-  genAmneziaWGPeerConfigs,
-  genAmneziaWGPeerLinks,
   genWireguardPeerConfigs,
   genWireguardPeerLinks,
   preferPublicHost,
@@ -35,8 +33,6 @@ export function tunnelInfoOutputs(input?: GenWireguardFanoutInput) {
   switch (input?.inbound.protocol) {
     case 'wireguard':
       return { configs: genWireguardPeerConfigs(input), links: genWireguardPeerLinks(input) };
-    case 'amneziawg':
-      return { configs: genAmneziaWGPeerConfigs(input), links: genAmneziaWGPeerLinks(input) };
     default:
       return { configs: [], links: [] };
   }

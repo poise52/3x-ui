@@ -1,11 +1,7 @@
 import { Base64, Wireguard } from '@/utils';
-import { effectiveMtu } from '@/lib/xray/amneziawg-obfuscation';
-import { AmneziaWGKeepAliveRangeSchema } from '@/schemas/primitives/keepalive';
 
 import type { Inbound } from '@/schemas/api/inbound';
-import type { AmneziawgInboundSettings } from '@/schemas/protocols/inbound/amneziawg';
 import type { VlessClient } from '@/schemas/protocols/inbound/vless';
-import type { VmessSecurity } from '@/schemas/protocols/shared/vmess';
 import type {
   WireguardInboundPeer,
   WireguardInboundSettings,
@@ -17,7 +13,7 @@ import type { XHttpStreamSettings } from '@/schemas/protocols/stream/xhttp';
 import { resolveXmuxExclusivity } from './stream-wire-normalize';
 import { parseGeckoPacketSize } from '@/lib/xray/forms/transport/FinalMaskForm';
 import { UTLS_FINGERPRINT } from '@/schemas/primitives';
-import { hasWgQuickHook, joinConfLines, peerAllowedIPsLine } from './conf-lines';
+import { joinConfLines, peerAllowedIPsLine } from './conf-lines';
 import { getHeaderValue } from './headers';
 import { canEnableTlsFlow } from './protocol-capabilities';
 import { deriveSpiderX } from './spider-x';
@@ -136,19 +132,6 @@ function buildXhttpExtra(xhttp: XHttpStreamSettings | undefined): Record<string,
   return Object.keys(extra).length > 0 ? extra : null;
 }
 
-function applyXhttpExtraToObj(
-  xhttp: XHttpStreamSettings | undefined,
-  obj: Record<string, unknown>,
-): void {
-  if (!xhttp) return;
-  if (typeof xhttp.xPaddingBytes === 'string' && xhttp.xPaddingBytes.length > 0) {
-    obj.x_padding_bytes = xhttp.xPaddingBytes;
-  }
-  const extra = buildXhttpExtra(xhttp);
-  if (!extra) return;
-  for (const [k, v] of Object.entries(extra)) obj[k] = v;
-}
-
 // Recursively checks whether a finalmask payload has any non-empty
 // content. Empty arrays / empty objects / empty strings all return false;
 // any truthy primitive returns true. Used to decide whether the link
@@ -212,14 +195,6 @@ function serializeFinalMask(finalmask: FinalMaskStreamSettings | undefined): str
   return hasShareableFinalMaskValue(shareable) ? JSON.stringify(shareable) : '';
 }
 
-function applyFinalMaskToObj(
-  finalmask: FinalMaskStreamSettings | undefined,
-  obj: Record<string, unknown>,
-): void {
-  const payload = serializeFinalMask(finalmask);
-  if (payload.length > 0) obj.fm = payload;
-}
-
 function externalProxyAlpn(value: ExternalProxyEntry['alpn']): string {
   if (Array.isArray(value)) return value.filter(Boolean).join(',');
   return '';
@@ -242,148 +217,7 @@ function pinUnsafeFingerprintForCipherSuites(
   }
 }
 
-function applyExternalProxyTLSObj(
-  externalProxy: ExternalProxyEntry | null | undefined,
-  obj: Record<string, unknown>,
-  security: string,
-): void {
-  if (!externalProxy || security !== 'tls') return;
-  const sni =
-    externalProxy.sni && externalProxy.sni.length > 0 ? externalProxy.sni : externalProxy.dest;
-  if (sni && sni.length > 0) obj.sni = sni;
-  if (externalProxy.fingerprint && externalProxy.fingerprint.length > 0)
-    obj.fp = externalProxy.fingerprint;
-  const alpn = externalProxyAlpn(externalProxy.alpn);
-  if (alpn.length > 0) obj.alpn = alpn;
-  const pins = externalProxyPins(externalProxy.pinnedPeerCertSha256);
-  if (pins.length > 0) obj.pcs = pins;
-  if (externalProxy.verifyPeerCertByName && externalProxy.verifyPeerCertByName.length > 0) {
-    obj.vcn = externalProxy.verifyPeerCertByName;
-  }
-  if (externalProxy.echConfigList && externalProxy.echConfigList.length > 0)
-    obj.ech = externalProxy.echConfigList;
-  if (externalProxy.cipherSuites && externalProxy.cipherSuites.length > 0)
-    obj.cs = externalProxy.cipherSuites;
-}
-
-export interface GenVmessLinkInput {
-  inbound: Inbound;
-  address: string;
-  port?: number;
-  forceTls?: ForceTls;
-  remark?: string;
-  clientId: string;
-  clientKey?: string;
-  security?: VmessSecurity;
-  externalProxy?: ExternalProxyEntry | null;
-}
-
-// VMess share link: `vmess://` followed by base64-encoded JSON. The JSON
-// schema is the v2rayN-compatible "v2" shape. Returns '' if the inbound
-// is not vmess so dispatcher code can fall through cleanly.
-export function genVmessLink(input: GenVmessLinkInput): string {
-  const {
-    inbound,
-    address,
-    port = inbound.port,
-    forceTls = 'same',
-    remark = '',
-    clientId,
-    clientKey = clientId,
-    security,
-    externalProxy = null,
-  } = input;
-
-  if (inbound.protocol !== 'vmess') return '';
-
-  const stream = inbound.streamSettings;
-  if (!stream) return '';
-
-  const tls = forceTls === 'same' ? (stream.security ?? 'none') : forceTls;
-  const obj: Record<string, unknown> = {
-    v: '2',
-    ps: remark,
-    add: address,
-    port,
-    id: clientId,
-    scy: security,
-    net: stream.network,
-    tls,
-  };
-
-  if (stream.network === 'tcp') {
-    const tcp = stream.tcpSettings;
-    const header = tcp.header;
-    if (header) {
-      obj.type = header.type;
-      if (header.type === 'http') {
-        const request = header.request;
-        if (request) {
-          obj.path = request.path.join(',');
-          const host =
-            getHeaderValue(header.response?.headers, 'host') ||
-            getHeaderValue(request.headers, 'host');
-          if (host) obj.host = host;
-        }
-      }
-    } else {
-      obj.type = 'none';
-    }
-  } else if (stream.network === 'kcp') {
-    const kcp = stream.kcpSettings;
-    obj.mtu = kcp.mtu;
-    obj.tti = kcp.tti;
-  } else if (stream.network === 'ws') {
-    const ws = stream.wsSettings;
-    obj.path = ws.path;
-    obj.host = ws.host.length > 0 ? ws.host : getHeaderValue(ws.headers, 'host');
-  } else if (stream.network === 'grpc') {
-    const grpc = stream.grpcSettings;
-    obj.path = grpc.serviceName;
-    obj.authority = grpc.authority;
-    if (grpc.multiMode) obj.type = 'multi';
-  } else if (stream.network === 'httpupgrade') {
-    const hu = stream.httpupgradeSettings;
-    obj.path = hu.path;
-    obj.host = hu.host.length > 0 ? hu.host : getHeaderValue(hu.headers, 'host');
-  } else if (stream.network === 'xhttp') {
-    const xhttp = stream.xhttpSettings;
-    obj.path = xhttp.path;
-    obj.host = xhttp.host.length > 0 ? xhttp.host : xhttpHostFallback(xhttp);
-    obj.type = xhttp.mode;
-    applyXhttpExtraToObj(xhttp, obj);
-  }
-
-  applyFinalMaskToObj(stream.finalmask, obj);
-
-  if (tls === 'tls' && stream.security === 'tls') {
-    const tlsSettings = stream.tlsSettings;
-    if (tlsSettings.serverName.length > 0) obj.sni = tlsSettings.serverName;
-    if (tlsSettings.settings.fingerprint.length > 0) obj.fp = tlsSettings.settings.fingerprint;
-    if (tlsSettings.alpn.length > 0) obj.alpn = tlsSettings.alpn.join(',');
-    if (tlsSettings.settings.echConfigList.length > 0) obj.ech = tlsSettings.settings.echConfigList;
-    if (tlsSettings.settings.verifyPeerCertByName.length > 0) {
-      obj.vcn = tlsSettings.settings.verifyPeerCertByName;
-    }
-    if (tlsSettings.settings.pinnedPeerCertSha256.length > 0) {
-      obj.pcs = tlsSettings.settings.pinnedPeerCertSha256.join(',');
-    }
-    if (tlsSettings.cipherSuites && tlsSettings.cipherSuites.length > 0) {
-      obj.cs = tlsSettings.cipherSuites;
-    }
-  } else if (tls === 'reality' && stream.security === 'reality') {
-    const params = new URLSearchParams();
-    writeRealityParams(stream, params, clientKey);
-    for (const [key, value] of params) obj[key] = value;
-  }
-
-  applyExternalProxyTLSObj(externalProxy, obj, tls);
-  pinUnsafeFingerprintForCipherSuites(obj);
-
-  return 'vmess://' + Base64.encode(JSON.stringify(obj, null, 2));
-}
-
-// Param-style helpers (vless/trojan/ss/hysteria links). These mirror the
+// Param-style helpers (vless/hysteria links). These mirror the
 // legacy applyXhttpExtraToParams / applyFinalMaskToParams /
 // applyExternalProxyTLSParams but write to a URLSearchParams instance
 // directly. Number values get coerced via .toString() on set — same as
@@ -590,47 +424,6 @@ export function genVlessLink(input: GenVlessLinkInput): string {
 
 // Shared network-branch writer used by trojan + shadowsocks links.
 // VLESS and VMess don't call this because they have minor per-protocol
-// quirks inline (vmess maps `multi` differently into obj.type; vless sets
-// encryption=none up-front).
-function writeNetworkParams(
-  stream: NonNullable<Inbound['streamSettings']>,
-  params: URLSearchParams,
-): void {
-  if (stream.network === 'tcp') {
-    const tcp = stream.tcpSettings;
-    if (tcp.header?.type === 'http') {
-      const request = tcp.header.request;
-      if (request) {
-        params.set('path', request.path.join(','));
-        const host =
-          getHeaderValue(tcp.header.response?.headers, 'host') ||
-          getHeaderValue(request.headers, 'host');
-        if (host) params.set('host', host);
-        params.set('headerType', 'http');
-      }
-    }
-  } else if (stream.network === 'kcp') {
-    const kcp = stream.kcpSettings;
-    params.set('mtu', String(kcp.mtu));
-    params.set('tti', String(kcp.tti));
-  } else if (stream.network === 'ws') {
-    const ws = stream.wsSettings;
-    params.set('path', ws.path);
-    params.set('host', ws.host.length > 0 ? ws.host : getHeaderValue(ws.headers, 'host'));
-  } else if (stream.network === 'grpc') {
-    const grpc = stream.grpcSettings;
-    params.set('serviceName', grpc.serviceName);
-    params.set('authority', grpc.authority);
-    if (grpc.multiMode) params.set('mode', 'multi');
-  } else if (stream.network === 'httpupgrade') {
-    const hu = stream.httpupgradeSettings;
-    params.set('path', hu.path);
-    params.set('host', hu.host.length > 0 ? hu.host : getHeaderValue(hu.headers, 'host'));
-  } else if (stream.network === 'xhttp') {
-    applyXhttpExtraToParams(stream.xhttpSettings, params);
-  }
-}
-
 function writeTlsParams(
   stream: NonNullable<Inbound['streamSettings']>,
   params: URLSearchParams,
@@ -650,165 +443,6 @@ function writeTlsParams(
   if (tls.cipherSuites && tls.cipherSuites.length > 0) {
     params.set('cs', tls.cipherSuites);
   }
-}
-
-// Reality field writer shared by VMess, VLESS and Trojan. Preserves the
-// legacy SNI-omission quirk (see genVlessLink for the full story).
-function writeRealityParams(
-  stream: NonNullable<Inbound['streamSettings']>,
-  params: URLSearchParams,
-  clientKey: string,
-): void {
-  if (stream.security !== 'reality') return;
-  const reality = stream.realitySettings;
-  params.set('pbk', reality.settings.publicKey);
-  params.set('fp', reality.settings.fingerprint);
-
-  const sni =
-    reality.settings.serverName || reality.serverNames?.[0] || reality.target?.split(':')[0];
-
-  if (sni && sni.length > 0) params.set('sni', sni);
-
-  if (reality.shortIds.length > 0) params.set('sid', reality.shortIds[0]);
-  const spx = deriveSpiderX(reality.settings.spiderX, clientKey);
-  if (spx.length > 0) params.set('spx', spx);
-  if (reality.settings.mldsa65Verify.length > 0) params.set('pqv', reality.settings.mldsa65Verify);
-}
-
-export interface GenTrojanLinkInput {
-  inbound: Inbound;
-  address: string;
-  port?: number;
-  forceTls?: ForceTls;
-  remark?: string;
-  clientPassword: string;
-  clientKey?: string;
-  externalProxy?: ExternalProxyEntry | null;
-}
-
-// Trojan share link: trojan://<password>@<host>:<port>?<query>#<remark>.
-// Same query-string shape as VLESS minus the `encryption` and `flow`
-// fields. Returns '' if the inbound isn't trojan.
-export function genTrojanLink(input: GenTrojanLinkInput): string {
-  const {
-    inbound,
-    address,
-    port = inbound.port,
-    forceTls = 'same',
-    remark = '',
-    clientPassword,
-    clientKey = '',
-    externalProxy = null,
-  } = input;
-
-  if (inbound.protocol !== 'trojan') return '';
-  const stream = inbound.streamSettings;
-  if (!stream) return '';
-
-  const security = forceTls === 'same' ? stream.security : forceTls;
-  const params = new URLSearchParams();
-  params.set('type', stream.network ?? 'tcp');
-
-  writeNetworkParams(stream, params);
-  applyFinalMaskToParams(stream.finalmask, params);
-
-  if (security === 'tls') {
-    params.set('security', 'tls');
-    writeTlsParams(stream, params);
-    applyExternalProxyTLSParams(externalProxy, params, security);
-  } else if (security === 'reality') {
-    params.set('security', 'reality');
-    writeRealityParams(stream, params, clientKey);
-  } else {
-    params.set('security', 'none');
-  }
-
-  pinUnsafeFingerprintForCipherSuites(params);
-  const url = new URL(
-    `trojan://${encodeURIComponent(clientPassword)}@${formatUrlHost(address)}:${port}`,
-  );
-  for (const [key, value] of params) url.searchParams.set(key, value);
-  url.hash = encodeURIComponent(remark);
-  return url.toString();
-}
-
-export interface GenShadowsocksLinkInput {
-  inbound: Inbound;
-  address: string;
-  port?: number;
-  forceTls?: ForceTls;
-  remark?: string;
-  clientPassword?: string;
-  externalProxy?: ExternalProxyEntry | null;
-}
-
-// Shadowsocks share link: base64(method:clientPw) for legacy SS, and
-// percent-encoded method:serverPw:clientPw for 2022-blake3 (SIP022).
-export function genShadowsocksLink(input: GenShadowsocksLinkInput): string {
-  const {
-    inbound,
-    address,
-    port = inbound.port,
-    forceTls = 'same',
-    remark = '',
-    clientPassword = '',
-    externalProxy = null,
-  } = input;
-
-  if (inbound.protocol !== 'shadowsocks') return '';
-  const stream = inbound.streamSettings;
-  if (!stream) return '';
-  const settings = inbound.settings;
-
-  const security = forceTls === 'same' ? stream.security : forceTls;
-  const params = new URLSearchParams();
-  params.set('type', stream.network ?? 'tcp');
-
-  writeNetworkParams(stream, params);
-  applyFinalMaskToParams(stream.finalmask, params);
-
-  if (security === 'tls') {
-    params.set('security', 'tls');
-    writeTlsParams(stream, params);
-    applyExternalProxyTLSParams(externalProxy, params, security);
-  }
-
-  // SIP002 clients (v2rayN) ignore type/headerType/host/path and only read
-  // `plugin`. Re-encode a TCP http header as obfs-local so they build a
-  // matching tcp/http outbound (v2rayN forces request path "/").
-  if ((stream.network ?? 'tcp') === 'tcp' && params.get('headerType') === 'http') {
-    const host = params.get('host') ?? '';
-    params.delete('type');
-    params.delete('headerType');
-    params.delete('host');
-    params.delete('path');
-    params.set('plugin', `obfs-local;obfs=http;obfs-host=${host}`);
-  }
-
-  pinUnsafeFingerprintForCipherSuites(params);
-  const isSS2022 = settings.method.substring(0, 4) === '2022';
-  const passwords: string[] = [];
-  if (isSS2022) passwords.push(settings.password);
-  passwords.push(clientPassword);
-
-  if (isSS2022) {
-    // SIP022 (2022-blake3-*) forbids base64 userinfo: method and each key are
-    // percent-encoded, joined by literal ':' separators. Built by hand because
-    // `new URL` would re-encode the inner key separator to %3A.
-    const userinfo = [settings.method, ...passwords].map(encodeURIComponent).join(':');
-    let link = `ss://${userinfo}@${formatUrlHost(address)}:${port}`;
-    const query = params.toString();
-    if (query) link += `?${query}`;
-    link += `#${encodeURIComponent(remark)}`;
-    return link;
-  }
-
-  // SIP002 userinfo is base64(method:pw).
-  const userinfo = Base64.encode(`${settings.method}:${passwords.join(':')}`, true);
-  const url = new URL(`ss://${userinfo}@${formatUrlHost(address)}:${port}`);
-  for (const [key, value] of params) url.searchParams.set(key, value);
-  url.hash = encodeURIComponent(remark);
-  return url.toString();
 }
 
 export interface GenHysteriaLinkInput {
@@ -928,29 +562,6 @@ export function genHysteriaLink(input: GenHysteriaLinkInput): string {
   const url = new URL(`${scheme}://${clientAuth}@${formatUrlHost(address)}:${port}`);
   for (const [key, value] of params) url.searchParams.set(key, value);
   url.hash = encodeURIComponent(remark);
-  return url.toString();
-}
-
-export interface GenMtprotoLinkInput {
-  inbound: Inbound;
-  address: string;
-  port?: number;
-  clientSecret?: string;
-}
-
-// Builds a per-client Telegram proxy deep link for an mtproto inbound from the
-// client's own FakeTLS secret. No remark fragment is added: Telegram proxy deep
-// links have no name field, and a trailing "#remark" gets folded into the last
-// query value by lenient parsers, breaking the server address. The panel shows
-// the remark separately from the link.
-export function genMtprotoLink(input: GenMtprotoLinkInput): string {
-  const { inbound, address, port = inbound.port, clientSecret = '' } = input;
-  if (inbound.protocol !== 'mtproto') return '';
-  if (clientSecret.length === 0) return '';
-  const url = new URL('tg://proxy');
-  url.searchParams.set('server', address);
-  url.searchParams.set('port', String(port));
-  url.searchParams.set('secret', clientSecret);
   return url.toString();
 }
 
@@ -1156,155 +767,6 @@ export function genWireguardConfig(input: GenWireguardLinkInput): string {
   return joinConfLines(lines);
 }
 
-// Shared input shape for both the per-client vpn:// link and .conf
-// builders below — settings.clients (not a peers array; unlike WireGuard,
-// AmneziaWG was multi-client from day one, so there's no legacy format).
-export interface GenAmneziaWGLinkInput {
-  settings: AmneziawgInboundSettings;
-  address: string;
-  port: number;
-  remark?: string;
-  peerIndex: number;
-}
-
-function amneziaWGHLine(key: string, value: string | undefined, fallback: string): string {
-  return `${key} = ${typeof value === 'string' && value.trim() !== '' ? value : fallback}`;
-}
-
-// Base64url (RFC 4648 §5), no padding — matches the real AmneziaVPN app's
-// own Qt::Base64UrlEncoding | Qt::OmitTrailingEquals framing for vpn:// links.
-function toBase64Url(text: string): string {
-  const bytes = new TextEncoder().encode(text);
-  let binary = '';
-  for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-// AmneziaWG share link: vpn://<base64url .conf text>, matching the real
-// AmneziaVPN app's own share-link scheme. The app's import path base64url-
-// decodes, best-effort qUncompresses (falls back to the raw bytes when the
-// input isn't qCompress-framed, which plain text never is), then parses the
-// result as a flat bag of "Key = Value" lines regardless of which
-// [Interface]/[Peer] section they came from — so wrapping the same .conf
-// text genAmneziaWGConfig already produces is sufficient; no JSON schema or
-// compression needs replicating. Confirmed against the app's own source
-// (importController.cpp's checkConfigFormat/extractWireGuardConfig).
-export function genAmneziaWGLink(input: GenAmneziaWGLinkInput): string {
-  const cfgText = genAmneziaWGConfig(input);
-  if (!cfgText) return '';
-  return `vpn://${toBase64Url(cfgText)}`;
-}
-
-// Plain-text AmneziaWG client config (.conf format). Mirrors
-// genWireguardConfig, plus the obfuscation lines every AmneziaWG client must
-// share with the server (see internal/amneziawg.writeObfuscation on the Go
-// side).
-export function genAmneziaWGConfig(input: GenAmneziaWGLinkInput): string {
-  const { settings, address, port, remark = '', peerIndex } = input;
-  const client = settings.clients[peerIndex];
-  if (!client) return '';
-  const server = settings.server;
-  if (!server || typeof server !== 'object') return '';
-
-  const lines = [
-    '[Interface]',
-    `PrivateKey = ${client.privateKey ?? ''}`,
-    `Address = ${Array.isArray(client.allowedIPs) ? client.allowedIPs.join(', ') : ''}`,
-  ];
-  const dns = [server.primaryDns, server.secondaryDns].filter(
-    (v) => typeof v === 'string' && v.trim() !== '',
-  );
-  if (dns.length > 0) lines.push(`DNS = ${dns.join(', ')}`);
-  lines.push(`MTU = ${effectiveMtu(server.mtu, server.s4)}`);
-  lines.push(`Jc = ${server.jc}`, `Jmin = ${server.jmin}`, `Jmax = ${server.jmax}`);
-  lines.push(`S1 = ${server.s1}`, `S2 = ${server.s2}`);
-  if (server.s3) lines.push(`S3 = ${server.s3}`);
-  if (server.s4) lines.push(`S4 = ${server.s4}`);
-  lines.push(amneziaWGHLine('H1', server.h1, '1'), amneziaWGHLine('H2', server.h2, '2'));
-  lines.push(amneziaWGHLine('H3', server.h3, '3'), amneziaWGHLine('H4', server.h4, '4'));
-  if (server.i1) lines.push(`I1 = ${server.i1}`);
-  if (server.i2) lines.push(`I2 = ${server.i2}`);
-  if (server.i3) lines.push(`I3 = ${server.i3}`);
-  if (server.i4) lines.push(`I4 = ${server.i4}`);
-  if (server.i5) lines.push(`I5 = ${server.i5}`);
-  const optional31: Array<[string, string | undefined]> = [
-    ['HeaderProtectionKey', server.headerProtectionKey],
-    ['ContentPaddingAddition', server.contentPaddingAddition],
-    ['RekeyAfterTime', server.rekeyAfterTime],
-    ['RekeyTimeout', server.rekeyTimeout],
-    ['RejectAfterTime', server.rejectAfterTime],
-    ['KeepaliveTimeout', server.keepaliveTimeout],
-    ['MaxHandshakeAttempts', server.maxHandshakeAttempts],
-  ];
-  for (const [key, value] of optional31) {
-    if (typeof value === 'string' && value.trim() !== '') lines.push(`${key} = ${value}`);
-  }
-  if (server.randomTrailers) lines.push('RandomTrailers = on');
-  if (server.disableCookies) lines.push('DisableCookies = on');
-  // Peer field order follows wg-quick(8) and the panel's other two AmneziaWG
-  // emitters (amneziaWGConfigText in Go, buildAmneziaWGClientConfig); all three
-  // are independent implementations and must not drift apart.
-  lines.push('', `# ${remark}`, '[Peer]', `PublicKey = ${server.publicKey ?? ''}`);
-  if (client.preSharedKey && client.preSharedKey.length > 0) {
-    lines.push(`PresharedKey = ${client.preSharedKey}`);
-  }
-  lines.push(peerAllowedIPsLine(server.clientAllowedIPs), `Endpoint = ${address}:${port}`);
-  if (typeof client.keepAlive === 'string') {
-    if (!AmneziaWGKeepAliveRangeSchema.safeParse(client.keepAlive).success) return '';
-    lines.push(`PersistentKeepalive = ${client.keepAlive}`);
-  } else if (typeof client.keepAlive === 'number' && client.keepAlive > 0) {
-    lines.push(`PersistentKeepalive = ${client.keepAlive}`);
-  }
-  return joinConfLines(lines);
-}
-
-export interface GenAmneziaWGFanoutInput {
-  inbound: Inbound;
-  remark?: string;
-  peerOffset?: number;
-  hostOverride?: string;
-  fallbackHostname: string;
-}
-
-function amneziaWGFanout(
-  input: GenAmneziaWGFanoutInput,
-  render: (input: GenAmneziaWGLinkInput) => string,
-): string[][] {
-  const { inbound, remark = '', peerOffset = 0, hostOverride = '', fallbackHostname } = input;
-  if (inbound.protocol !== 'amneziawg') return [];
-  const endpoints = tunnelEndpoints(inbound, resolveAddr(inbound, hostOverride, fallbackHostname));
-  const settings = inbound.settings as AmneziawgInboundSettings;
-  const clients = settings.clients ?? [];
-  return clients.map((c, i) =>
-    endpoints.map((e) =>
-      render({
-        settings,
-        address: e.address,
-        port: e.port,
-        remark: tunnelPeerRemark(remark, e.remark, peerOffset + i, c),
-        peerIndex: i,
-      }),
-    ),
-  );
-}
-
-// Per-peer lists with one entry per advertised endpoint (Host), peer-major.
-export function genAmneziaWGPeerLinks(input: GenAmneziaWGFanoutInput): string[][] {
-  return amneziaWGFanout(input, genAmneziaWGLink);
-}
-
-export function genAmneziaWGPeerConfigs(input: GenAmneziaWGFanoutInput): string[][] {
-  return amneziaWGFanout(input, genAmneziaWGConfig);
-}
-
-export function genAmneziaWGLinks(input: GenAmneziaWGFanoutInput): string {
-  return genAmneziaWGPeerLinks(input).flat().join('\r\n');
-}
-
-export function genAmneziaWGConfigs(input: GenAmneziaWGFanoutInput): string {
-  return genAmneziaWGPeerConfigs(input).flat().join('\r\n');
-}
-
 export function wireguardConfigFromLink(link: string, fallbackRemark = ''): string {
   let url: URL;
   try {
@@ -1363,35 +825,6 @@ export function wireguardConfigFromLink(link: string, fallbackRemark = ''): stri
   lines.push(`AllowedIPs = ${allowedIPs}`, `Endpoint = ${endpoint}`);
   if (keepAlive && Number(keepAlive) > 0) lines.push(`PersistentKeepalive = ${keepAlive}`);
   return joinConfLines(lines);
-}
-
-// Reverse of toBase64Url above -- recovers a vpn:// link's plain .conf
-// payload for display/copy/download/QR, the AmneziaWG counterpart of
-// wireguardConfigFromLink. Simpler than that function: a vpn:// link's
-// payload already *is* the .conf text (see genAmneziaWGLink's own doc
-// comment), so there's nothing to reconstruct from query params -- just
-// decode. Mirrors link-label.tsx's own private fromBase64Url (used there
-// only to pull the remark/port back out for the tag label); duplicated
-// rather than imported since both are tiny, self-contained, and each
-// file already owns the matching encode or decode half of this pair.
-function fromBase64Url(value: string): string {
-  const b64 = value.replace(/-/g, '+').replace(/_/g, '/');
-  const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return new TextDecoder().decode(bytes);
-}
-
-export function amneziawgConfigFromLink(link: string): string {
-  const trimmed = link.trim();
-  if (!trimmed.startsWith('vpn://')) return '';
-  try {
-    const conf = fromBase64Url(trimmed.slice('vpn://'.length));
-    return hasWgQuickHook(conf) ? '' : conf;
-  } catch {
-    return '';
-  }
 }
 
 export type { WireguardInboundPeer };
@@ -1517,7 +950,6 @@ export function preferPublicHost(browserHost: string, publicHost: string): strin
 type ClientShape = {
   id?: string;
   uuid?: string;
-  security?: VmessSecurity;
   flow?: VlessClient['flow'];
   password?: string;
   auth?: string;
@@ -1534,21 +966,13 @@ function clientSubKey(client: ClientShape): string {
 
 export function getInboundClients(inbound: Inbound): ClientShape[] | null {
   switch (inbound.protocol) {
-    case 'vmess':
-      return (inbound.settings.clients ?? []) as ClientShape[];
     case 'vless':
       return (inbound.settings.clients ?? []) as ClientShape[];
-    case 'trojan':
-      return (inbound.settings.clients ?? []) as ClientShape[];
     case 'hysteria':
-      return (inbound.settings.clients ?? []) as ClientShape[];
-    case 'mtproto':
       return (inbound.settings.clients ?? []) as ClientShape[];
     case 'tuic':
       return (inbound.settings.clients ?? []) as ClientShape[];
     case 'masque':
-      return (inbound.settings.clients ?? []) as ClientShape[];
-    case 'shadowsocks':
       return (inbound.settings.clients ?? []) as ClientShape[];
     default:
       return null;
@@ -1586,18 +1010,6 @@ export function genLink(input: GenLinkInput): string {
   } = input;
   if (hasNoLinkFormat(inbound)) return '';
   switch (inbound.protocol) {
-    case 'vmess':
-      return genVmessLink({
-        inbound,
-        address,
-        port,
-        forceTls,
-        remark,
-        clientId: client.id ?? '',
-        clientKey: clientSubKey(client),
-        security: client.security,
-        externalProxy,
-      });
     case 'vless':
       return genVlessLink({
         inbound,
@@ -1610,27 +1022,6 @@ export function genLink(input: GenLinkInput): string {
         flow: client.flow,
         externalProxy,
       });
-    case 'shadowsocks':
-      return genShadowsocksLink({
-        inbound,
-        address,
-        port,
-        forceTls,
-        remark,
-        clientPassword: client.password ?? '',
-        externalProxy,
-      });
-    case 'trojan':
-      return genTrojanLink({
-        inbound,
-        address,
-        port,
-        forceTls,
-        remark,
-        clientPassword: client.password ?? '',
-        clientKey: clientSubKey(client),
-        externalProxy,
-      });
     case 'hysteria':
       return genHysteriaLink({
         inbound,
@@ -1640,8 +1031,6 @@ export function genLink(input: GenLinkInput): string {
         clientAuth: client.auth ?? '',
         externalProxy,
       });
-    case 'mtproto':
-      return genMtprotoLink({ inbound, address, port, clientSecret: client.secret ?? '' });
     case 'tuic':
       return genTuicLink({
         inbound,
@@ -1735,7 +1124,6 @@ export interface GenInboundLinksInput {
 export function genInboundLinks(input: GenInboundLinksInput): string {
   const { inbound, remark = '', hostOverride = '', fallbackHostname } = input;
   if (hasNoLinkFormat(inbound)) return '';
-  const addr = resolveAddr(inbound, hostOverride, fallbackHostname);
   const clients = getInboundClients(inbound);
   if (clients) {
     const links: string[] = [];
@@ -1745,20 +1133,8 @@ export function genInboundLinks(input: GenInboundLinksInput): string {
     }
     return links.join('\r\n');
   }
-  if (inbound.protocol === 'shadowsocks') {
-    return genShadowsocksLink({
-      inbound,
-      address: addr,
-      port: inbound.port,
-      forceTls: 'same',
-      remark,
-    });
-  }
   if (inbound.protocol === 'wireguard') {
     return genWireguardConfigs({ inbound, remark, hostOverride, fallbackHostname });
-  }
-  if (inbound.protocol === 'amneziawg') {
-    return genAmneziaWGConfigs({ inbound, remark, hostOverride, fallbackHostname });
   }
   return '';
 }
