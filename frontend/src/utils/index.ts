@@ -935,21 +935,12 @@ export class LanguageManager {
       lang = nav.language || nav.userLanguage || '';
 
       const simularLangs: [string, string][] = [
-        ['ar', LanguageManager.supportedLanguages[0].value],
-        ['fa', LanguageManager.supportedLanguages[2].value],
-        ['ja', LanguageManager.supportedLanguages[5].value],
-        ['ru', LanguageManager.supportedLanguages[6].value],
-        ['vi', LanguageManager.supportedLanguages[7].value],
-        ['es', LanguageManager.supportedLanguages[8].value],
-        ['id', LanguageManager.supportedLanguages[9].value],
-        ['uk', LanguageManager.supportedLanguages[10].value],
-        ['tr', LanguageManager.supportedLanguages[11].value],
-        ['pt', LanguageManager.supportedLanguages[12].value],
-        ['sk', LanguageManager.supportedLanguages[13].value],
+        ['en', 'en-US'],
+        ['ru', 'ru-RU'],
       ];
 
       simularLangs.forEach((pair) => {
-        if (lang === pair[0]) {
+        if (lang === pair[0] || lang.startsWith(`${pair[0]}-`)) {
           lang = pair[1];
         }
       });
@@ -957,10 +948,12 @@ export class LanguageManager {
       if (LanguageManager.isSupportLanguage(lang)) {
         CookieManager.setCookie(cookieName, lang, 365);
       } else {
+        lang = 'en-US';
         CookieManager.setCookie(cookieName, 'en-US', 365);
         window.location.reload();
       }
     } else {
+      lang = 'en-US';
       CookieManager.setCookie(cookieName, 'en-US', 365);
       window.location.reload();
     }
